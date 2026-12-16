@@ -19,7 +19,8 @@ const DEFAULT_CURRENCY = '₱';
 export async function seed(): Promise<void> {
   const existing = await db.select().from(settings).where(eq(settings.key, 'currency'));
   if (existing.length === 0) {
-    await db.insert(settings).values({ key: 'currency', value: DEFAULT_CURRENCY });
+    // App.tsx's getCurrency() can insert the same row concurrently on first run.
+    await db.insert(settings).values({ key: 'currency', value: DEFAULT_CURRENCY }).onConflictDoNothing();
   }
 }
 
