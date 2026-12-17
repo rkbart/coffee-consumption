@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import PageHeader from "../components/PageHeader";
 import Modal from "../components/Modal";
@@ -44,6 +44,8 @@ export default function Recipes() {
   const debouncedSearch = useDebouncedValue(search, 250);
   const [menuGroup, setMenuGroup] = useState("all");
   const [page, setPage] = useState(1);
+  // Only one recipe is open at a time.
+  const [openId, setOpenId] = useState<number | null>(null);
 
   const [editing, setEditing] = useState<Product | "new" | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Product | null>(null);
@@ -223,30 +225,34 @@ export default function Recipes() {
           </div>
         ) : (
           <>
-            {Object.entries(productGroups).map(([category, items]) => (
-              <div key={category} className="mb-8">
-                <div className="mb-3 flex items-center gap-3">
-                  <span className={`h-6 w-1.5 rounded-sm ${groupTone(category, menuGroups).bar}`} aria-hidden="true" />
-                  <h2 className="text-xl font-serif text-ink">{category}</h2>
-                  <span className={`rounded-sm px-2 py-0.5 text-sm font-medium ${groupTone(category, menuGroups).chip}`}>
-                    {items.length} {items.length === 1 ? "drink" : "drinks"}
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
-                  {items.map((product) => (
-                    <RecipeCard
-                      key={product.id}
-                      product={product}
-                      tone={groupTone(category, menuGroups)}
-                      ingredients={ingredients}
-                      packagingMaterials={packaging}
-                      onEdit={() => setEditing(product)}
-                      onDelete={() => setPendingDelete(product)}
-                    />
-                  ))}
-                </div>
+            <div className="overflow-hidden rounded-lg border border-line bg-surface">
+              <div
+                className={`hidden gap-x-4 border-b border-line bg-surface-2 px-5 py-3 text-sm font-medium text-ink-soft md:grid ${ROW_COLUMNS}`}
+                aria-hidden="true"
+              >
+                <span>Drink</span>
+                <span>Size</span>
+                <span>Menu group</span>
+                <span className="text-right">Selling price</span>
+                <span className="text-right">Food cost</span>
+                <span />
               </div>
-            ))}
+              <ul className="m-0 list-none divide-y divide-line p-0">
+                {Object.values(productGroups).flat().map((product) => (
+                  <RecipeRow
+                    key={product.id}
+                    product={product}
+                    tone={groupTone(product.category, menuGroups)}
+                    open={openId === product.id}
+                    onToggle={() => setOpenId((current) => (current === product.id ? null : product.id))}
+                    ingredients={ingredients}
+                    packagingMaterials={packaging}
+                    onEdit={() => setEditing(product)}
+                    onDelete={() => setPendingDelete(product)}
+                  />
+                ))}
+              </ul>
+            </div>
             <Pagination
               page={safePage}
               pageCount={pageCount}
@@ -326,9 +332,16 @@ function groupTone(category: string, allGroups: string[]) {
 
 type GroupTone = (typeof groupTones)[number];
 
-function RecipeCard({
+// Shared by the header row and every recipe row so the columns line up.
+const ROW_COLUMNS = "md:grid-cols-[minmax(0,1fr)_6rem_9rem_8rem_6rem_1.25rem]";
+
+const foodCostLabel = (value: number | null) => (value === null ? "—" : `${fmt(value, 1)}%`);
+
+function RecipeRow({
   product,
   tone,
+  open,
+  onToggle,
   ingredients,
   packagingMaterials,
   onEdit,
@@ -336,6 +349,8 @@ function RecipeCard({
 }: {
   product: Product;
   tone: GroupTone;
+  open: boolean;
+  onToggle: () => void;
   ingredients: Ingredient[];
   packagingMaterials: PackagingMaterial[];
   onEdit: () => void;
@@ -343,147 +358,127 @@ function RecipeCard({
 }) {
   const cost = recipeCost(product, ingredients, packagingMaterials);
   const fc = cost.actualFoodCostPct;
-  const onTarget = fc !== null && fc <= cost.targetPct;
-  const [open, setOpen] = useState(false);
   const bodyId = `recipe-${product.id}-details`;
 
   return (
-    <article className="flex overflow-hidden rounded-lg border border-line bg-surface">
-      <span className={`w-2 shrink-0 ${tone.bar}`} aria-hidden="true" />
-      <div className="min-w-0 flex-1">
-        {/* The whole header toggles the details; actions live inside so a tap never edits by accident. */}
-        <button
-          type="button"
-          className={`flex w-full items-center gap-3 px-4 py-4 text-left sm:px-5 bg-surface-2`}
-          aria-expanded={open}
-          aria-controls={bodyId}
-          onClick={() => setOpen((value) => !value)}
-        >
-          <span className="min-w-0 flex-1">
-            <span className="block text-lg font-medium text-ink">
-              {product.name}
-              {product.size_label && <span className="ml-2 text-sm font-normal text-ink-soft">{product.size_label}</span>}
-            </span>
-            <span className="block text-sm text-ink-soft">{product.category}</span>
+    <li>
+      <button
+        type="button"
+        className={`grid w-full grid-cols-[minmax(0,1fr)_auto_1.25rem] items-center gap-x-4 px-4 py-4 text-left transition-colors hover:bg-surface-2 sm:px-5 ${ROW_COLUMNS} ${open ? "bg-surface-2" : ""}`}
+        aria-expanded={open}
+        aria-controls={bodyId}
+        onClick={onToggle}
+      >
+        <span className="min-w-0">
+          <span className="block font-medium text-ink">{product.name}</span>
+          <span className="flex items-center gap-2 text-sm text-muted md:hidden">
+            <span className={`h-2.5 w-2.5 shrink-0 rounded-sm ${tone.bar}`} aria-hidden="true" />
+            {[product.size_label, product.category].filter(Boolean).join(" · ")}
           </span>
-          <span className="shrink-0 text-right">
-            <span className="block text-lg font-medium text-ink [font-variant-numeric:tabular-nums]">
-              {product.selling_price !== null ? money(product.selling_price) : "No price"}
-            </span>
-            {fc !== null && (
-              <span className={`mt-0.5 inline-block rounded-sm px-1.5 py-0.5 text-xs font-medium text-white ${onTarget ? "bg-green" : "bg-red"}`}>
-                {fmt(fc, 1)}% food cost
-              </span>
-            )}
+        </span>
+        <span className="hidden text-ink-soft md:block">{product.size_label || "—"}</span>
+        <span className="hidden min-w-0 items-center gap-2 text-ink-soft md:flex">
+          <span className={`h-2.5 w-2.5 shrink-0 rounded-sm ${tone.bar}`} aria-hidden="true" />
+          <span className="truncate">{product.category}</span>
+        </span>
+        <span className="text-right [font-variant-numeric:tabular-nums]">
+          <span className="block font-medium text-ink">
+            {product.selling_price !== null ? money(product.selling_price) : "No price"}
           </span>
-          <IconChevronDown size={20} className={`text-ink-soft transition-transform ${open ? "rotate-180" : ""}`} />
-        </button>
+          <span className="block text-sm text-muted md:hidden">{foodCostLabel(fc)} food cost</span>
+        </span>
+        <span className="hidden text-right text-ink-soft [font-variant-numeric:tabular-nums] md:block">
+          {foodCostLabel(fc)}
+        </span>
+        <IconChevronDown
+          size={20}
+          className={`text-ink-soft transition-transform duration-300 motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
+        />
+      </button>
 
-        {open && (
-          <div id={bodyId} className="flex flex-col gap-5 p-4 sm:p-5">
-            <p className="text-sm text-ink-soft">
-              Makes {fmt(cost.yieldQty, cost.yieldQty % 1 ? 1 : 0)}.{" "}
-              {fc !== null
-                ? `${onTarget ? "Within" : "Above"} the ${pct(cost.targetPct)}% food cost target, ${money(cost.margin ?? 0)} margin per drink.`
-                : `Target ${pct(cost.targetPct)}% food cost. Set a menu price to check it.`}
-            </p>
-            <section>
-              <h4 className="mb-2 text-sm font-semibold text-ink-soft">Ingredients</h4>
-              {cost.lines.length === 0 ? (
-                <p className="text-sm text-muted">No ingredients on this recipe yet.</p>
-              ) : (
-                <ul className="m-0 list-none divide-y divide-line p-0">
-                  {cost.lines.map((line) => {
-                    const ingredient = line.ingredient;
-                    return (
-                      <li key={line.item.id} className="flex items-baseline justify-between gap-3 py-2">
+      {/* Animates height with grid rows 0fr -> 1fr; inert keeps closed rows out of the tab order. */}
+      <div
+        id={bodyId}
+        className={`grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
+        inert={!open}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <div className="border-t border-line px-4 py-5 sm:px-5">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+              <section>
+                <h3 className="mb-2 text-sm font-medium text-ink-soft">Ingredients</h3>
+                {cost.lines.length === 0 ? (
+                  <p className="text-sm text-muted">No ingredients on this recipe yet.</p>
+                ) : (
+                  <ul className="m-0 list-none divide-y divide-line p-0">
+                    {cost.lines.map((line) => {
+                      const ingredient = line.ingredient;
+                      return (
+                        <li key={line.item.id} className="flex items-baseline justify-between gap-3 py-2">
+                          <div className="min-w-0">
+                            <p className="text-ink">
+                              {line.item.ingredient_name}{" "}
+                              <span className="text-ink-soft [font-variant-numeric:tabular-nums]">
+                                {fmt(line.item.qty, line.item.qty % 1 ? 1 : 0)} {unitLabel(line.item.unit)}
+                              </span>
+                            </p>
+                            <p className="text-sm text-muted">
+                              {ingredient && ingredient.pack_price > 0
+                                ? `${money(ingredient.pack_price)} per ${fmt(ingredient.pack_size)} ${unitLabel(ingredient.unit)}${ingredient.waste_pct ? `, ${pct(ingredient.waste_pct)}% waste` : ""}${line.missingCost ? "" : ` (${unitMoney(line.unitCost)} each)`}`
+                                : "No purchase price"}
+                            </p>
+                          </div>
+                          <span className="shrink-0 font-medium text-ink [font-variant-numeric:tabular-nums]">
+                            {line.missingCost ? "—" : money(line.lineCost)}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </section>
+
+              <section>
+                <h3 className="mb-2 text-sm font-medium text-ink-soft">Packaging</h3>
+                {cost.packagingLines.length === 0 ? (
+                  <p className="text-sm text-muted">No packaging set yet. Edit this drink to add one.</p>
+                ) : (
+                  <ul className="m-0 list-none divide-y divide-line p-0">
+                    {cost.packagingLines.map((line) => (
+                      <li key={line.line.id} className="flex items-baseline justify-between gap-3 py-2">
                         <div className="min-w-0">
                           <p className="text-ink">
-                            {line.item.ingredient_name}{" "}
-                            <span className="text-ink-soft [font-variant-numeric:tabular-nums]">
-                              {fmt(line.item.qty, line.item.qty % 1 ? 1 : 0)} {unitLabel(line.item.unit)}
-                            </span>
+                            {line.line.packaging_name}{" "}
+                            <span className="text-ink-soft">× {fmt(line.line.qty, line.line.qty % 1 ? 1 : 0)}</span>
                           </p>
                           <p className="text-sm text-muted">
-                            {ingredient && ingredient.pack_price > 0
-                              ? `${money(ingredient.pack_price)} per ${fmt(ingredient.pack_size)} ${unitLabel(ingredient.unit)}${ingredient.waste_pct ? `, ${pct(ingredient.waste_pct)}% waste` : ""}${line.missingCost ? "" : ` (${unitMoney(line.unitCost)} each)`}`
-                              : "No purchase price"}
+                            {line.components.map((component) => component.component.name).join(", ") || "No components"}
                           </p>
                         </div>
                         <span className="shrink-0 font-medium text-ink [font-variant-numeric:tabular-nums]">
                           {line.missingCost ? "—" : money(line.lineCost)}
                         </span>
                       </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </section>
+                    ))}
+                  </ul>
+                )}
+              </section>
 
-            <section>
-              <h4 className="mb-2 text-sm font-semibold text-ink-soft">Packaging</h4>
-              {cost.packagingLines.length === 0 ? (
-                <p className="rounded-lg bg-surface-2 p-3 text-sm text-muted">
-                  No packaging set yet. Edit this drink to add one.
-                </p>
-              ) : (
-                <ul className="m-0 list-none divide-y divide-line p-0">
-                  {cost.packagingLines.map((line) => (
-                    <li key={line.line.id} className="flex items-baseline justify-between gap-3 py-2">
-                      <div className="min-w-0">
-                        <p className="text-ink">
-                          {line.line.packaging_name}{" "}
-                          <span className="text-ink-soft">× {fmt(line.line.qty, line.line.qty % 1 ? 1 : 0)}</span>
-                        </p>
-                        <p className="text-sm text-muted">
-                          {line.components.map((component) => component.component.name).join(", ") || "No components"}
-                        </p>
-                      </div>
-                      <span className="shrink-0 font-medium text-ink [font-variant-numeric:tabular-nums]">
-                        {line.missingCost ? "—" : money(line.lineCost)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
+              <section>
+                <h3 className="mb-2 text-sm font-medium text-ink-soft">
+                  Cost per drink{cost.yieldQty !== 1 ? ` (batch makes ${fmt(cost.yieldQty, cost.yieldQty % 1 ? 1 : 0)})` : ""}
+                </h3>
+                <CostList cost={cost} provisionPct={product.provision_pct} />
+              </section>
+            </div>
 
-            <section>
-              <h4 className="mb-2 text-sm font-semibold text-ink-soft">Cost per drink</h4>
-              <dl className="m-0 divide-y divide-line rounded-lg bg-surface-2 px-3 text-sm">
-                {[
-                  ["Food cost", money(cost.foodCost)],
-                  ["Cost per portion", money(cost.portionCost)],
-                  [`Provision ${pct(product.provision_pct)}%`, money(cost.provision)],
-                  ["Packaging", money(cost.packaging)],
-                ].map(([label, value]) => (
-                  <div key={label} className="flex items-baseline justify-between gap-3 py-1.5">
-                    <dt className="text-muted">{label}</dt>
-                    <dd className="m-0 shrink-0 text-ink [font-variant-numeric:tabular-nums]">{value}</dd>
-                  </div>
-                ))}
-                <div className="flex items-baseline justify-between gap-3 py-1.5">
-                  <dt className="font-semibold text-ink">Standard cost</dt>
-                  <dd className="m-0 shrink-0 font-semibold text-ink [font-variant-numeric:tabular-nums]">{money(cost.standardCost)}</dd>
-                </div>
-                <div className="flex items-baseline justify-between gap-3 py-1.5">
-                  <dt className="text-muted">Suggested price</dt>
-                  <dd className="m-0 shrink-0 text-right text-accent-dark [font-variant-numeric:tabular-nums]">
-                    {money(cost.suggestedGross)}
-                    <span className="block text-xs text-muted">
-                      {money(cost.suggestedNet)} before {pct(cost.vatPct)}% VAT
-                    </span>
-                  </dd>
-                </div>
-              </dl>
-            </section>
             {cost.missingCosts.length > 0 && (
-              <p className="rounded-lg bg-red-soft p-3 text-sm text-red">
+              <p className="mt-5 rounded-lg bg-red-soft p-3 text-sm text-red">
                 Costing is incomplete for {cost.missingCosts.join(", ")}. Check the purchase
                 prices behind {cost.missingCosts.length === 1 ? "it" : "them"}.
               </p>
             )}
-            <div className="flex flex-wrap gap-3 border-t border-line pt-4">
+            <div className="mt-5 flex flex-wrap gap-3 border-t border-line pt-4">
               <button
                 type="button"
                 className="rounded-lg border border-line-strong bg-surface px-4 py-2.5 font-medium text-ink hover:bg-surface-2"
@@ -500,13 +495,67 @@ function RecipeCard({
               </button>
             </div>
           </div>
-        )}
+        </div>
       </div>
-    </article>
+    </li>
+  );
+}
+
+/** Cost breakdown shared by the recipe row and the form's live preview. */
+function CostList({ cost, provisionPct }: { cost: RecipeCost; provisionPct: number }) {
+  const rows: [string, string][] = [
+    ["Ingredients", money(cost.foodCost)],
+    ...(cost.yieldQty !== 1 ? ([["Per serving", money(cost.portionCost)]] as [string, string][]) : []),
+    [`Provision ${pct(provisionPct)}%`, money(cost.provision)],
+    ["Packaging", money(cost.packaging)],
+  ];
+  return (
+    <dl className="m-0 divide-y divide-line rounded-lg bg-surface-2 px-3 text-sm">
+      {rows.map(([label, value]) => (
+        <div key={label} className="flex items-baseline justify-between gap-3 py-2">
+          <dt className="text-muted">{label}</dt>
+          <dd className="m-0 shrink-0 text-ink [font-variant-numeric:tabular-nums]">{value}</dd>
+        </div>
+      ))}
+      <div className="flex items-baseline justify-between gap-3 py-2">
+        <dt className="font-medium text-ink">Cost per drink</dt>
+        <dd className="m-0 shrink-0 font-medium text-ink [font-variant-numeric:tabular-nums]">{money(cost.standardCost)}</dd>
+      </div>
+      {cost.netPrice !== null && (
+        <>
+          <div className="flex items-baseline justify-between gap-3 py-2">
+            <dt className="text-muted">Price before {pct(cost.vatPct)}% VAT</dt>
+            <dd className="m-0 shrink-0 text-ink [font-variant-numeric:tabular-nums]">{money(cost.netPrice)}</dd>
+          </div>
+          <div className="flex items-baseline justify-between gap-3 py-2">
+            <dt className="text-muted">Margin per drink</dt>
+            <dd className="m-0 shrink-0 text-ink [font-variant-numeric:tabular-nums]">{money(cost.margin ?? 0)}</dd>
+          </div>
+        </>
+      )}
+    </dl>
   );
 }
 
 /* ------------------------------------------------------------- beverage form */
+
+const labelCls = "mb-2 block text-sm font-medium text-ink-soft";
+const fieldCls =
+  "w-full min-w-0 bg-surface border border-line rounded-lg px-3 py-2.5 text-ink focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1";
+const round1 = (n: number) => Math.round(n * 10) / 10;
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+function FormSection({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  return (
+    <section className="rounded-lg border border-line p-4 sm:p-5">
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h3 className="text-base font-medium text-ink">{title}</h3>
+        {hint && <p className="text-sm text-muted">{hint}</p>}
+      </div>
+      {children}
+    </section>
+  );
+}
 
 function BeverageModal({
   editing,
@@ -531,9 +580,11 @@ function BeverageModal({
   const [packLines, setPackLines] = useState<PackagingDraftLine[]>([]);
   const [yieldQty, setYieldQty] = useState("1");
   const [provision, setProvision] = useState("20");
-  const [targetFc, setTargetFc] = useState("33");
   const [vat, setVat] = useState("12");
   const [sellingPrice, setSellingPrice] = useState("");
+  // What the person is typing into Food cost %; null shows the value worked out from the price.
+  const [foodCostDraft, setFoodCostDraft] = useState<string | null>(null);
+  const [priceMissing, setPriceMissing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -560,13 +611,14 @@ function BeverageModal({
     );
     setYieldQty(String(product?.yield_qty ?? 1));
     setProvision(String(product?.provision_pct ?? 20));
-    setTargetFc(String(product?.target_food_cost_pct ?? 33));
     setVat(String(product?.vat_pct ?? 12));
     setSellingPrice(
       product?.selling_price !== null && product?.selling_price !== undefined
         ? String(product.selling_price)
         : "",
     );
+    setFoodCostDraft(null);
+    setPriceMissing(false);
     setError("");
   }, [editing, ingredients, packagingMaterials, product]);
 
@@ -612,6 +664,7 @@ function BeverageModal({
       };
     });
 
+  const price = Number(sellingPrice) > 0 ? Number(sellingPrice) : null;
   const draftProduct: Product = {
     id: product?.id ?? 0,
     name: name || "New beverage",
@@ -619,19 +672,43 @@ function BeverageModal({
     size_label: size,
     yield_qty: Number(yieldQty) || 1,
     provision_pct: Number(provision) || 0,
-    target_food_cost_pct: Number(targetFc) || 33,
+    target_food_cost_pct: product?.target_food_cost_pct ?? 33,
     vat_pct: Number(vat) || 0,
-    selling_price:
-      sellingPrice === "" || !(Number(sellingPrice) > 0) ? null : Number(sellingPrice),
+    selling_price: price,
     recipe: draftRecipe,
     packaging: draftPackaging,
   };
   const preview = recipeCost(draftProduct, ingredients, packagingMaterials);
+  const derivedFoodCost = preview.actualFoodCostPct;
+  const foodCostValue =
+    foodCostDraft ?? (derivedFoodCost !== null ? String(round1(derivedFoodCost)) : "");
+
+  const changeSellingPrice = (value: string) => {
+    setSellingPrice(value);
+    setFoodCostDraft(null);
+    if (Number(value) > 0) setPriceMissing(false);
+  };
+
+  // Food cost % = cost per drink ÷ price before VAT, so a typed % sets the price.
+  const changeFoodCost = (value: string) => {
+    setFoodCostDraft(value);
+    const percent = Number(value);
+    if (percent > 0 && preview.standardCost > 0) {
+      const next = (preview.standardCost / (percent / 100)) * (1 + preview.vatPct / 100);
+      setSellingPrice(String(round2(next)));
+      setPriceMissing(false);
+    }
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!name.trim()) {
       setError("Give the beverage a name.");
+      return;
+    }
+    if (price === null) {
+      setPriceMissing(true);
+      setError("Enter a selling price.");
       return;
     }
     const recipe = draftRecipe
@@ -666,10 +743,11 @@ function BeverageModal({
       packaging: packagingLines,
       yield_qty: Number(yieldQty) || 1,
       provision_pct: Number(provision) || 0,
-      target_food_cost_pct: Number(targetFc) || 33,
+      // The column keeps its old name; it now stores the food cost the price gives.
+      target_food_cost_pct:
+        derivedFoodCost !== null ? round1(derivedFoodCost) : product?.target_food_cost_pct ?? 33,
       vat_pct: Number(vat) || 0,
-      selling_price:
-        sellingPrice === "" || !(Number(sellingPrice) > 0) ? null : Number(sellingPrice),
+      selling_price: price,
     };
 
     setSaving(true);
@@ -693,109 +771,114 @@ function BeverageModal({
       onClose={onClose}
       wide
     >
-      <form onSubmit={submit} className="space-y-4">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-ink-soft uppercase tracking-wider">Beverage name</label>
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Classic Milk Tea"
-              autoFocus
-              className="bg-surface border border-line rounded-lg px-3 py-2 text-ink focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
-            />
+      <form onSubmit={submit} className="flex flex-col gap-5" noValidate>
+        <FormSection title="Drink">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.5fr)]">
+            <label className="block sm:col-span-2 lg:col-span-1">
+              <span className={labelCls}>
+                Beverage name <span className="text-red" aria-hidden="true">*</span>
+              </span>
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Classic Milk Tea"
+                required
+                autoFocus
+                className={fieldCls}
+              />
+            </label>
+            <label className="block">
+              <span className={labelCls}>Size</span>
+              <input value={size} onChange={(e) => setSize(e.target.value)} placeholder="16 oz" className={fieldCls} />
+            </label>
+            <label className="block">
+              <span className={labelCls}>Menu group</span>
+              <input
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                placeholder="Espresso"
+                list="category-options"
+                className={fieldCls}
+              />
+              <datalist id="category-options">
+                <option value="Espresso" />
+                <option value="Brewed" />
+                <option value="Iced" />
+                <option value="Milk Tea" />
+                <option value="Tea" />
+                <option value="Other" />
+              </datalist>
+            </label>
           </div>
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-ink-soft uppercase tracking-wider">Size label</label>
-            <input
-              value={size}
-              onChange={(e) => setSize(e.target.value)}
-              placeholder="16 oz"
-              className="bg-surface border border-line rounded-lg px-3 py-2 text-ink focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
-            />
-          </div>
-        </div>
+        </FormSection>
 
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-ink-soft uppercase tracking-wider">Menu group</label>
-          <input
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            placeholder="Espresso"
-            list="category-options"
-            className="bg-surface border border-line rounded-lg px-3 py-2 text-ink focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
-          />
-          <datalist id="category-options">
-            <option value="Espresso" />
-            <option value="Brewed" />
-            <option value="Iced" />
-            <option value="Milk Tea" />
-            <option value="Tea" />
-            <option value="Other" />
-          </datalist>
-        </div>
-
-        <div className="border border-line rounded-lg p-3 space-y-3">
-          <div className="flex items-center justify-between mb-1">
-            <span className="text-xs font-semibold text-ink-soft uppercase tracking-wider">Ingredients & bases · one batch</span>
-            <span className="text-xs text-muted">Batch quantities</span>
-          </div>
-          {lines.map((line, index) => {
-            const ingredient = ingredients.find((i) => i.id === Number(line.ingredient_id));
-            const costed = preview.lines.find(
-              (l) => l.item.ingredient_id === Number(line.ingredient_id),
-            );
-            return (
-              <div key={index} className="flex min-w-0 flex-wrap items-center gap-2">
-                <select
-                  value={line.ingredient_id}
-                  onChange={(e) =>
-                    updateLine(index, {
-                      ingredient_id: e.target.value === "" ? "" : Number(e.target.value),
-                    })
-                  }
-                  className="min-w-[9rem] flex-1 bg-surface border border-line rounded-lg px-3 py-2 text-ink text-sm focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
-                >
-                  <option value="">Choose ingredient…</option>
-                  {ingredients.map((i) => (
-                    <option key={i.id} value={i.id}>
-                      {i.name}
-                      {i.category.toLowerCase() === "base" ? " · base" : ""}
-                    </option>
-                  ))}
-                </select>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={line.qty}
-                    onChange={(e) => updateLine(index, { qty: e.target.value })}
-                    placeholder="0"
-                    className="w-16 bg-surface border border-line rounded-lg px-2 py-2 text-ink text-right focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
-                  />
-                  <span className="text-xs text-muted">
-                    {ingredient ? unitLabel(ingredient.unit) : "—"}
+        <FormSection title="Ingredients" hint="Quantities for one batch">
+          {lines.length > 0 && (
+            <div className="mb-2 hidden grid-cols-[minmax(0,1fr)_6rem_5.5rem_2.75rem] gap-3 text-sm text-muted sm:grid" aria-hidden="true">
+              <span>Ingredient</span>
+              <span>Amount</span>
+              <span className="text-right">Cost</span>
+              <span />
+            </div>
+          )}
+          <ul className="m-0 flex list-none flex-col gap-3 p-0">
+            {lines.map((line, index) => {
+              const ingredient = ingredients.find((i) => i.id === Number(line.ingredient_id));
+              const costed = preview.lines.find(
+                (l) => l.item.ingredient_id === Number(line.ingredient_id),
+              );
+              return (
+                <li key={index} className="grid grid-cols-[minmax(0,1fr)_auto_2.75rem] items-center gap-3 sm:grid-cols-[minmax(0,1fr)_8rem_5.5rem_2.75rem]">
+                  <select
+                    aria-label="Ingredient"
+                    value={line.ingredient_id}
+                    onChange={(e) =>
+                      updateLine(index, {
+                        ingredient_id: e.target.value === "" ? "" : Number(e.target.value),
+                      })
+                    }
+                    className={`${fieldCls} col-span-3 sm:col-span-1`}
+                  >
+                    <option value="">Choose ingredient…</option>
+                    {ingredients.map((i) => (
+                      <option key={i.id} value={i.id}>
+                        {i.name}
+                        {i.category.toLowerCase() === "base" ? " · base" : ""}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      aria-label="Amount"
+                      value={line.qty}
+                      onChange={(e) => updateLine(index, { qty: e.target.value })}
+                      placeholder="0"
+                      className={`${fieldCls} w-20 text-right sm:w-full`}
+                    />
+                    <span className="w-7 shrink-0 whitespace-nowrap text-sm text-muted">{ingredient ? unitLabel(ingredient.unit) : ""}</span>
                   </span>
-                </div>
-                <span className="text-xs font-medium text-accent-dark whitespace-nowrap">
-                  {costed && !costed.missingCost ? money(costed.lineCost) : "—"}
-                </span>
-                <button
-                  type="button"
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-red-soft hover:text-red focus:outline-none focus:ring-2 focus:ring-red focus:ring-offset-1"
-                  aria-label="Remove ingredient"
-                  onClick={() => setLines((current) => current.filter((_, i) => i !== index))}
-                >
-                  <IconTrash size={15} />
-                </button>
-              </div>
-            );
-          })}
-          <div className="flex flex-wrap items-center gap-2 border-t border-line pt-2">
+                  <span className="text-right text-sm text-ink-soft [font-variant-numeric:tabular-nums]">
+                    {costed && !costed.missingCost ? money(costed.lineCost) : "—"}
+                  </span>
+                  <button
+                    type="button"
+                    className="flex h-11 w-11 items-center justify-center rounded-lg text-muted hover:bg-red-soft hover:text-red focus:outline-none focus:ring-2 focus:ring-red focus:ring-offset-1"
+                    aria-label="Remove ingredient"
+                    onClick={() => setLines((current) => current.filter((_, i) => i !== index))}
+                  >
+                    <IconTrash size={16} />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3">
             <button
               type="button"
-              className="flex-1 bg-surface border border-line rounded-lg px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-surface-2 hover:text-ink transition-colors focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
+              className="rounded-lg border border-line-strong bg-surface px-4 py-2.5 font-medium text-ink hover:bg-surface-2"
               onClick={() =>
                 setLines((current) => [
                   ...current,
@@ -803,76 +886,73 @@ function BeverageModal({
                 ])
               }
             >
-              <IconPlus size={14} className="mr-1.5" /> Add ingredient
+              <IconPlus size={16} /> Add ingredient
             </button>
-            <Link
-              className="text-sm text-accent hover:text-accent-dark underline decoration-accent/30"
-              to="/library"
-            >
+            <Link className="text-sm text-accent" to="/library">
               Add a base or ingredient in the library
             </Link>
           </div>
-        </div>
+        </FormSection>
 
-        <div className="border border-line rounded-lg p-3 space-y-3">
-          <div className="flex items-center justify-between mb-1">
-            <span className="text-xs font-semibold text-ink-soft uppercase tracking-wider">Packaging sets</span>
-            <span className="text-xs text-muted">Combined component cost per set</span>
-          </div>
-          {packLines.map((line, index) => {
-            const costed = preview.packagingLines.find(
-              (row) => row.line.packaging_id === Number(line.packaging_id),
-            );
-            return (
-              <div key={index} className="flex min-w-0 flex-wrap items-center gap-2">
-                <select
-                  value={line.packaging_id}
-                  onChange={(e) =>
-                    updatePackLine(index, {
-                      packaging_id: e.target.value === "" ? "" : Number(e.target.value),
-                    })
-                  }
-                  className="min-w-[9rem] flex-1 bg-surface border border-line rounded-lg px-3 py-2 text-ink text-sm focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
-                >
-                  <option value="">Choose a packaging set…</option>
-                  {packagingMaterials.map((row) => (
-                    <option key={row.id} value={row.id}>
-                      {row.name} · {row.components.length} component{row.components.length === 1 ? "" : "s"}
-                    </option>
-                  ))}
-                </select>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={line.qty}
-                    onChange={(e) => updatePackLine(index, { qty: e.target.value })}
-                    placeholder="0"
-                    className="w-16 bg-surface border border-line rounded-lg px-2 py-2 text-ink text-right focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
-                  />
-                  <span className="text-xs text-muted">set</span>
-                </div>
-                <span className="text-xs font-medium text-accent-dark whitespace-nowrap">
-                  {costed && !costed.missingCost ? money(costed.lineCost) : "—"}
-                </span>
-                <button
-                  type="button"
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-red-soft hover:text-red focus:outline-none focus:ring-2 focus:ring-red focus:ring-offset-1"
-                  aria-label="Remove packaging"
-                  onClick={() =>
-                    setPackLines((current) => current.filter((_, i) => i !== index))
-                  }
-                >
-                  <IconTrash size={15} />
-                </button>
-              </div>
-            );
-          })}
+        <FormSection title="Packaging" hint="Cost of each set comes from its components">
+          {packLines.length > 0 && (
+            <ul className="m-0 mb-4 flex list-none flex-col gap-3 p-0">
+              {packLines.map((line, index) => {
+                const costed = preview.packagingLines.find(
+                  (row) => row.line.packaging_id === Number(line.packaging_id),
+                );
+                return (
+                  <li key={index} className="grid grid-cols-[minmax(0,1fr)_auto_2.75rem] items-center gap-3 sm:grid-cols-[minmax(0,1fr)_8rem_5.5rem_2.75rem]">
+                    <select
+                      aria-label="Packaging set"
+                      value={line.packaging_id}
+                      onChange={(e) =>
+                        updatePackLine(index, {
+                          packaging_id: e.target.value === "" ? "" : Number(e.target.value),
+                        })
+                      }
+                      className={`${fieldCls} col-span-3 sm:col-span-1`}
+                    >
+                      <option value="">Choose a packaging set…</option>
+                      {packagingMaterials.map((row) => (
+                        <option key={row.id} value={row.id}>
+                          {row.name} · {row.components.length} component{row.components.length === 1 ? "" : "s"}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        aria-label="Number of sets"
+                        value={line.qty}
+                        onChange={(e) => updatePackLine(index, { qty: e.target.value })}
+                        placeholder="0"
+                        className={`${fieldCls} w-20 text-right sm:w-full`}
+                      />
+                      <span className="w-7 shrink-0 whitespace-nowrap text-sm text-muted">set</span>
+                    </span>
+                    <span className="text-right text-sm text-ink-soft [font-variant-numeric:tabular-nums]">
+                      {costed && !costed.missingCost ? money(costed.lineCost) : "—"}
+                    </span>
+                    <button
+                      type="button"
+                      className="flex h-11 w-11 items-center justify-center rounded-lg text-muted hover:bg-red-soft hover:text-red focus:outline-none focus:ring-2 focus:ring-red focus:ring-offset-1"
+                      aria-label="Remove packaging"
+                      onClick={() => setPackLines((current) => current.filter((_, i) => i !== index))}
+                    >
+                      <IconTrash size={16} />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
           {packagingMaterials.length === 0 ? (
-            <p className="text-xs text-muted">
+            <p className="text-sm text-muted">
               No packaging sets yet. Add a size set in the{" "}
-              <Link className="text-accent hover:text-accent-dark underline decoration-accent/30" to="/library">
+              <Link className="text-accent" to="/library">
                 costing library
               </Link>
               .
@@ -880,7 +960,7 @@ function BeverageModal({
           ) : (
             <button
               type="button"
-              className="w-full bg-surface border border-line rounded-lg px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-surface-2 hover:text-ink transition-colors focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
+              className="rounded-lg border border-line-strong bg-surface px-4 py-2.5 font-medium text-ink hover:bg-surface-2"
               onClick={() =>
                 setPackLines((current) => [
                   ...current,
@@ -888,94 +968,121 @@ function BeverageModal({
                 ])
               }
             >
-              <IconPlus size={14} className="mr-1.5" /> Add set to recipe
+              <IconPlus size={16} /> Add packaging set
             </button>
           )}
-        </div>
+        </FormSection>
 
-        <div className="border border-line rounded-lg p-3 space-y-3">
-          <div className="flex items-center justify-between mb-1">
-            <span className="text-xs font-semibold text-ink-soft uppercase tracking-wider">Costing & price</span>
-            <span className="text-xs text-muted">Prices are in Philippine pesos</span>
+        <FormSection title="Price" hint="Change either the price or the food cost; the other updates">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+            <div className="grid grid-cols-2 content-start gap-4">
+              <label className="col-span-2 block sm:col-span-1">
+                <span className={labelCls}>
+                  Selling price <span className="text-red" aria-hidden="true">*</span>
+                </span>
+                <input
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  inputMode="decimal"
+                  required
+                  value={sellingPrice}
+                  onChange={(e) => changeSellingPrice(e.target.value)}
+                  aria-invalid={priceMissing}
+                  aria-describedby="selling-price-help"
+                  className={`${fieldCls} ${priceMissing ? "border-red" : ""}`}
+                />
+                <span id="selling-price-help" className={`mt-1.5 block text-sm ${priceMissing ? "text-red" : "text-muted"}`}>
+                  {priceMissing ? "Enter a selling price." : "Including VAT"}
+                </span>
+              </label>
+              <label className="col-span-2 block sm:col-span-1">
+                <span className={labelCls}>Food cost %</span>
+                <input
+                  type="number"
+                  min="0.1"
+                  max="100"
+                  step="0.1"
+                  inputMode="decimal"
+                  value={foodCostValue}
+                  onChange={(e) => changeFoodCost(e.target.value)}
+                  onBlur={() => setFoodCostDraft(null)}
+                  disabled={preview.standardCost <= 0}
+                  aria-describedby="food-cost-help"
+                  className={`${fieldCls} disabled:bg-surface-2 disabled:text-muted`}
+                />
+                <span id="food-cost-help" className="mt-1.5 block text-sm text-muted">
+                  {preview.standardCost > 0 ? "Cost per drink ÷ price before VAT" : "Add ingredient costs first"}
+                </span>
+              </label>
+              <label className="block">
+                <span className={labelCls}>VAT %</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.1"
+                  value={vat}
+                  onChange={(e) => {
+                    setVat(e.target.value);
+                    setFoodCostDraft(null);
+                  }}
+                  className={fieldCls}
+                />
+              </label>
+              <label className="block">
+                <span className={labelCls}>Provision %</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.1"
+                  value={provision}
+                  onChange={(e) => setProvision(e.target.value)}
+                  className={fieldCls}
+                />
+              </label>
+              <label className="block">
+                <span className={labelCls}>Servings per batch</span>
+                <input
+                  type="number"
+                  min="0.01"
+                  step="any"
+                  value={yieldQty}
+                  onChange={(e) => setYieldQty(e.target.value)}
+                  className={fieldCls}
+                />
+              </label>
+            </div>
+            <div>
+              <p className={labelCls}>Cost sheet</p>
+              <CostList cost={preview} provisionPct={Number(provision) || 0} />
+              {preview.missingCosts.length > 0 && (
+                <p className="mt-3 text-sm text-red">
+                  Costing is incomplete for {preview.missingCosts.join(", ")}.
+                </p>
+              )}
+            </div>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-ink-soft uppercase tracking-wider">Yield (servings)</label>
-              <input
-                type="number"
-                min="0.01"
-                step="any"
-                value={yieldQty}
-                onChange={(e) => setYieldQty(e.target.value)}
-                className="bg-surface border border-line rounded-lg px-3 py-2 text-ink focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-ink-soft uppercase tracking-wider">Provision %</label>
-              <input
-                type="number"
-                min="0"
-                max="100"
-                step="0.1"
-                value={provision}
-                onChange={(e) => setProvision(e.target.value)}
-                className="bg-surface border border-line rounded-lg px-3 py-2 text-ink focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-ink-soft uppercase tracking-wider">Target food cost %</label>
-              <input
-                type="number"
-                min="0.01"
-                max="100"
-                step="0.1"
-                value={targetFc}
-                onChange={(e) => setTargetFc(e.target.value)}
-                className="bg-surface border border-line rounded-lg px-3 py-2 text-ink focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-ink-soft uppercase tracking-wider">VAT %</label>
-              <input
-                type="number"
-                min="0"
-                max="100"
-                step="0.1"
-                value={vat}
-                onChange={(e) => setVat(e.target.value)}
-                className="bg-surface border border-line rounded-lg px-3 py-2 text-ink focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-ink-soft uppercase tracking-wider">Menu price (incl. VAT)</label>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={sellingPrice}
-                onChange={(e) => setSellingPrice(e.target.value)}
-                placeholder="Optional"
-                className="bg-surface border border-line rounded-lg px-3 py-2 text-ink focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
-              />
-            </div>
-          </div>
-        </div>
+        </FormSection>
 
-        <CostPreview preview={preview} menuPrice={sellingPrice} />
+        {error && (
+          <p className="rounded-lg bg-red-soft px-4 py-3 text-sm text-red" role="alert">
+            {error}
+          </p>
+        )}
 
-        {error && <p className="text-sm text-red">{error}</p>}
-
-        <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-3">
+        <div className="flex flex-wrap justify-end gap-3 border-t border-line pt-5">
           <button
             type="button"
-            className="bg-surface border border-line rounded-lg px-4 py-2 text-sm font-medium text-ink-soft hover:bg-surface-2 hover:text-ink transition-colors focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
+            className="min-h-11 rounded-lg border border-line-strong bg-surface px-5 py-2.5 font-medium text-ink hover:bg-surface-2"
             onClick={onClose}
           >
             Cancel
           </button>
           <button
             type="submit"
-            className="bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-primary-active active:bg-primary-active transition-colors focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2"
+            className="min-h-11 rounded-lg bg-primary px-5 py-2.5 font-medium text-white hover:bg-primary-active active:bg-primary-active disabled:opacity-50"
             disabled={saving}
           >
             {saving ? "Saving…" : isNew ? "Add beverage" : "Save changes"}
@@ -983,63 +1090,5 @@ function BeverageModal({
         </div>
       </form>
     </Modal>
-  );
-}
-
-function CostPreview({ preview, menuPrice }: { preview: RecipeCost; menuPrice: string }) {
-  const fc = preview.actualFoodCostPct;
-  const onTarget = fc !== null && fc <= preview.targetPct;
-
-  return (
-    <div className="border border-line rounded-lg p-3 space-y-3">
-      <div className="flex items-center justify-between mb-1">
-        <span className="text-xs font-semibold text-ink-soft uppercase tracking-wider">Live cost sheet</span>
-        {menuPrice !== "" && fc !== null ? (
-          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold ${
-            onTarget ? "bg-green-soft text-green" : "bg-red-soft text-red"
-          }`}>
-            <span className="w-1.5 h-1.5 rounded-full bg-current opacity-80" />
-            {fmt(fc, 1)}% food cost
-          </span>
-        ) : (
-          <span className="text-xs text-muted">Suggested selling price shown</span>
-        )}
-      </div>
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
-        <div className="flex items-center justify-between px-2 py-1.5 bg-surface-2 rounded">
-          <span className="text-xs text-muted">Food cost</span>
-          <strong className="text-xs text-ink">{money(preview.foodCost)}</strong>
-        </div>
-        <div className="flex items-center justify-between px-2 py-1.5 bg-surface-2 rounded">
-          <span className="text-xs text-muted">Packaging</span>
-          <strong className="text-xs text-ink">{money(preview.packaging)}</strong>
-        </div>
-        <div className="flex items-center justify-between px-2 py-1.5 bg-surface-2 rounded">
-          <span className="text-xs text-muted">Per portion</span>
-          <strong className="text-xs text-ink">{money(preview.portionCost)}</strong>
-        </div>
-        <div className="flex items-center justify-between px-2 py-1.5 bg-surface-2 rounded">
-          <span className="text-xs text-muted">Provision</span>
-          <strong className="text-xs text-ink">{money(preview.provision)}</strong>
-        </div>
-        <div className="flex items-center justify-between px-2 py-1.5 bg-surface-2 rounded">
-          <span className="text-xs text-muted">Standard cost</span>
-          <strong className="text-xs text-ink">{money(preview.standardCost)}</strong>
-        </div>
-        <div className="flex items-center justify-between px-2 py-1.5 bg-surface-2 rounded">
-          <span className="text-xs text-muted">Ex VAT</span>
-          <strong className="text-xs text-ink">{money(preview.suggestedNet)}</strong>
-        </div>
-        <div className="flex items-center justify-between px-2 py-1.5 bg-surface-2 rounded">
-          <span className="text-xs text-muted">Suggested inc. VAT</span>
-          <strong className="text-xs text-ink">{money(preview.suggestedGross)}</strong>
-        </div>
-      </div>
-      {preview.missingCosts.length > 0 && (
-        <p className="text-xs text-red">
-          Costing is incomplete for {preview.missingCosts.join(", ")}.
-        </p>
-      )}
-    </div>
   );
 }

@@ -227,7 +227,7 @@ export default function Settings() {
             <p className="text-xs font-semibold uppercase tracking-wider text-ink-soft px-4 pt-4">Backup</p>
             <h2 className="text-lg font-serif font-medium text-ink px-4">Import &amp; export</h2>
             <p className="text-xs text-muted px-4 pt-1">
-              One CSV contains the costing library, menu recipes, closings, shift sales
+              One CSV contains the costing library, menu recipes, closings, drinks sold
               and your settings. Importing replaces everything currently in this
               database.
             </p>
@@ -263,7 +263,7 @@ export default function Settings() {
             <h2 className="text-lg font-serif font-medium text-ink px-4">Try the demo ledger</h2>
             <p className="text-xs text-muted px-4 pt-1">
               New databases start empty. Load the sample café if you want to explore
-              the app first: four ingredients, eight drinks and three shift closings.
+              the app first: eight ingredients, fourteen drinks and two weeks of counts.
             </p>
             <div className="px-4 pb-4 flex flex-wrap gap-2">
               <button

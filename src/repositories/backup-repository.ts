@@ -13,6 +13,7 @@ import {
 } from '../db/schema';
 import { eq } from 'drizzle-orm';
 import { resetBusinessData } from '../db/seed/reset';
+import { fromLegacyShift } from '../lib';
 
 const BACKUP_VERSION = '2';
 
@@ -40,7 +41,7 @@ const COLUMNS = [
   'ingredient_name',
   'packaging_name',
   'date',
-  'shift',
+  'shift', // time of the count ("HH:MM"); older backups hold am/mid/pm/gy
   'prepared_by',
   'notes',
   'opening',
@@ -158,17 +159,17 @@ export async function exportBackupCsv(): Promise<string> {
 
   const closings = await db.select().from(closingsTable).orderBy(closingsTable.date, closingsTable.id);
   for (const closing of closings) {
-    lines.push(csvRow('closing', { date: closing.date, shift: closing.shift, prepared_by: closing.prepared_by, notes: closing.notes, created_at: closing.created_at }));
+    lines.push(csvRow('closing', { date: closing.date, shift: closing.counted_at, prepared_by: closing.prepared_by, notes: closing.notes, created_at: closing.created_at }));
     for (const line of await db.select().from(closingLinesTable).where(eq(closingLinesTable.closing_id, closing.id)).orderBy(closingLinesTable.id)) {
       lines.push(csvRow('closing_line', {
-        date: closing.date, shift: closing.shift, ingredient_name: line.ingredient_name, unit: line.unit,
+        date: closing.date, shift: closing.counted_at, ingredient_name: line.ingredient_name, unit: line.unit,
         opening: line.opening, deliveries: line.deliveries, waste: line.waste, closing: line.closing,
         actual_usage: line.actual_usage, theoretical_usage: line.theoretical_usage, variance: line.variance,
       }));
     }
     for (const sale of await db.select().from(closingSalesTable).where(eq(closingSalesTable.closing_id, closing.id)).orderBy(closingSalesTable.id)) {
       lines.push(csvRow('closing_sale', {
-        date: closing.date, shift: closing.shift, product_name: sale.product_name, size_label: sale.size_label, quantity: sale.quantity,
+        date: closing.date, shift: closing.counted_at, product_name: sale.product_name, size_label: sale.size_label, quantity: sale.quantity,
       }));
     }
   }
@@ -302,9 +303,10 @@ export async function importBackupCsv(csv: string): Promise<{ ok: boolean; count
 
   const closingIdByKey = new Map<string, number>();
   for (const { values } of closingRows) {
+    const when = fromLegacyShift(values.date, values.shift || 'pm');
     const [row] = await db.insert(closingsTable).values({
-      date: values.date,
-      shift: values.shift || 'pm',
+      date: when.date,
+      counted_at: when.counted_at,
       prepared_by: values.prepared_by || '',
       notes: values.notes || '',
       created_at: values.created_at || new Date().toISOString().slice(0, 10),

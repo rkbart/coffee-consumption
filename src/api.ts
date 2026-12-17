@@ -36,7 +36,6 @@ import type {
   PackagingMaterial,
   Product,
   SaleEntry,
-  ShiftId,
   ShopSettings,
 } from './types';
 import { isFlagged, round2 } from './lib';
@@ -111,18 +110,20 @@ export const api = {
 
   deleteProduct: (id: number) => productRepository.delete(id),
 
-  day: async (date: string, shift: ShiftId): Promise<DayResponse> => {
-    const [ingredients, closingRow, closingsForDate, previous] =
-      await Promise.all([
-        ingredientRepository.getAll(),
-        closingRepository.getClosingByDate(date, shift),
-        closingRepository.closingsForDate(date),
-        closingRepository.previousClosingFor(date, shift),
-      ]);
-
-    const closing = closingRow
-      ? await closingRepository.getClosingDetail(closingRow.id)
-      : null;
+  /**
+   * One count sheet: the saved count `id` if given, otherwise a fresh one whose opening
+   * stock carries over from the latest count before `countedAt` on that date.
+   */
+  day: async (date: string, options: { id?: number | null; countedAt: string }): Promise<DayResponse> => {
+    const [ingredients, closingsForDate] = await Promise.all([
+      ingredientRepository.getAll(),
+      closingRepository.closingsForDate(date),
+    ]);
+    const opened = options.id ? closingsForDate.find((c) => c.id === options.id) : undefined;
+    const closing = opened ? await closingRepository.getClosingDetail(opened.id) : null;
+    const previous = closing
+      ? null
+      : await closingRepository.previousClosingFor(date, options.countedAt);
 
     const counts: CountEntry[] = ingredients.map((ingredient) => {
       const saved = closing?.lines?.find((line) => line.ingredient_id === ingredient.id);
@@ -141,27 +142,21 @@ export const api = {
       quantity: sale.quantity,
     })) ?? [];
 
-    const shifts = closingsForDate.map((c) => ({
-      shift: c.shift as ShiftId,
-      id: c.id,
-      prepared_by: c.prepared_by,
-    }));
-
     return {
       date,
-      shift,
       closing: closing ?? null,
       carried_from: previous?.date ?? null,
-      carried_from_shift: (previous?.shift ?? null) as ShiftId | null,
-      shifts,
+      carried_from_time: previous?.counted_at ?? null,
+      saved: closingsForDate.map((c) => ({ id: c.id, counted_at: c.counted_at, prepared_by: c.prepared_by })),
       counts,
       sales,
     };
   },
 
   saveClosing: (body: {
+    id?: number | null;
     date: string;
-    shift: ShiftId;
+    counted_at: string;
     prepared_by: string;
     notes: string;
     counts: CountEntry[];
@@ -257,7 +252,7 @@ export const api = {
       if (note) {
         notes.push({
           date: detail.date,
-          shift: detail.shift,
+          counted_at: detail.counted_at,
           prepared_by: detail.prepared_by,
           notes: note,
         });
@@ -300,7 +295,7 @@ export const api = {
       closings: details.map((detail) => ({
         id: detail.id,
         date: detail.date,
-        shift: detail.shift,
+        counted_at: detail.counted_at,
         prepared_by: detail.prepared_by,
         notes: detail.notes,
         flagged_count: detail.lines.filter(isFlagged).length,

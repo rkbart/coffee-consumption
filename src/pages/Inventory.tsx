@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import PageHeader from "../components/PageHeader";
 import Pagination from "../components/Pagination";
@@ -6,19 +6,17 @@ import SearchField from "../components/SearchField";
 import VariancePill from "../components/VariancePill";
 import { useDebouncedValue } from "../hooks";
 import { api } from "../api";
-import type { DayShiftSummary, Ingredient, Product, ShiftId, Unit } from "../types";
+import type { DaySavedCount, Ingredient, Product, Unit } from "../types";
 import {
-  SHIFTS,
-  currentShift,
   fmt,
   fmtSigned,
   formatDate,
+  formatTime,
   isFlagged,
-  isShiftId,
+  isTime,
   liveLines,
+  nowTime,
   shiftDate,
-  shiftLabel,
-  shiftShort,
   todayISO,
   unitLabel,
   varianceStatus,
@@ -59,12 +57,14 @@ export default function Inventory() {
   const [date, setDate] = useState(() =>
     isISODate(searchParams.get("date")) ? (searchParams.get("date") as string) : todayISO(),
   );
-  const [shift, setShift] = useState<ShiftId>(() => {
-    const fromUrl = searchParams.get("shift");
-    return isShiftId(fromUrl) ? fromUrl : currentShift();
-  });
+  // The saved count being changed, or null for a new count.
+  const [openId, setOpenId] = useState<number | null>(() => Number(searchParams.get("id")) || null);
+  const [countedAt, setCountedAt] = useState(nowTime);
   const [preparedBy, setPreparedBy] = useState("");
-  const [dayShifts, setDayShifts] = useState<DayShiftSummary[]>([]);
+  const [nameMissing, setNameMissing] = useState(false);
+  const preparedByRef = useRef<HTMLInputElement>(null);
+  const [daySaved, setDaySaved] = useState<DaySavedCount[]>([]);
+  const [reloadKey, setReloadKey] = useState(0);
   const [menuGroup, setMenuGroup] = useState("all");
   const [saleSearch, setSaleSearch] = useState("");
   const debouncedSaleSearch = useDebouncedValue(saleSearch, 250);
@@ -74,22 +74,34 @@ export default function Inventory() {
   const [drafts, setDrafts] = useState<Record<number, CountDraft>>({});
   const [salesDrafts, setSalesDrafts] = useState<Record<number, string>>({});
   const [notes, setNotes] = useState("");
-  const [savedClosing, setSavedClosing] = useState<boolean>(false);
+  const [savedClosing, setSavedClosing] = useState<{ counted_at: string; prepared_by: string } | null>(null);
   const [carriedFrom, setCarriedFrom] = useState<string | null>(null);
-  const [carriedShift, setCarriedShift] = useState<ShiftId | null>(null);
+  const [carriedTime, setCarriedTime] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
 
   useEffect(() => {
-    setSearchParams({ date, shift }, { replace: true });
-  }, [date, shift, setSearchParams]);
+    setSearchParams(openId ? { date, id: String(openId) } : { date }, { replace: true });
+  }, [date, openId, setSearchParams]);
+
+  const changeDate = (next: string) => {
+    setDate(next);
+    setOpenId(null);
+  };
+
+  const startNewCount = () => {
+    setOpenId(null);
+    setCountedAt(nowTime());
+    setPreparedBy("");
+    setNameMissing(false);
+  };
 
   useEffect(() => {
     let ignore = false;
     setLoading(true);
-    Promise.all([api.ingredients(), api.products(), api.day(date, shift)])
+    Promise.all([api.ingredients(), api.products(), api.day(date, { id: openId, countedAt })])
       .then(([nextIngredients, nextProducts, day]) => {
         if (ignore) return;
         setIngredients(nextIngredients);
@@ -116,11 +128,18 @@ export default function Inventory() {
         setDrafts(nextCounts);
         setSalesDrafts(nextSales);
         setNotes(day.closing?.notes ?? "");
-        setPreparedBy(day.closing?.prepared_by ?? "");
-        setSavedClosing(Boolean(day.closing));
+        if (day.closing) {
+          setPreparedBy(day.closing.prepared_by);
+          setCountedAt(day.closing.counted_at);
+          setSavedClosing({ counted_at: day.closing.counted_at, prepared_by: day.closing.prepared_by });
+        } else {
+          // An id from an old link that no longer exists falls back to a new count.
+          if (openId) setOpenId(null);
+          setSavedClosing(null);
+        }
         setCarriedFrom(day.carried_from);
-        setCarriedShift(day.carried_from_shift);
-        setDayShifts(day.shifts);
+        setCarriedTime(day.carried_from_time);
+        setDaySaved(day.saved);
         setError("");
       })
       .catch((err) => {
@@ -132,7 +151,9 @@ export default function Inventory() {
     return () => {
       ignore = true;
     };
-  }, [date, shift]);
+    // countedAt only picks the carry-over when a sheet loads; typing a time must not reload it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [date, openId, reloadKey]);
 
   useEffect(() => {
     if (!toast) return;
@@ -202,30 +223,32 @@ export default function Inventory() {
   };
 
   const save = async () => {
+    if (!preparedBy.trim()) {
+      setNameMissing(true);
+      preparedByRef.current?.focus();
+      return;
+    }
+    if (!isTime(countedAt)) {
+      setError("Enter the time of the count.");
+      return;
+    }
     setSaving(true);
     setError("");
     try {
       const saved = await api.saveClosing({
+        id: openId,
         date,
-        shift,
+        counted_at: countedAt,
         prepared_by: preparedBy.trim(),
         notes,
         counts,
         sales,
       });
-      setSavedClosing(true);
-      setCarriedFrom(null);
-      setCarriedShift(null);
-      setDayShifts((current) => {
-        const next = current.filter((row) => row.shift !== shift);
-        next.push({ shift, id: saved.id, prepared_by: preparedBy.trim() });
-        return SHIFTS.map((row) => next.find((entry) => entry.shift === row.id)).filter(
-          (row): row is DayShiftSummary => Boolean(row),
-        );
-      });
-      setToast(`${shiftShort(shift)} closing saved for ${formatDate(date)}`);
+      setOpenId(saved.id);
+      setReloadKey((n) => n + 1);
+      setToast(`${formatTime(countedAt)} count saved for ${formatDate(date)}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save the closing");
+      setError(err instanceof Error ? err.message : "Could not save the count");
     } finally {
       setSaving(false);
     }
@@ -278,7 +301,7 @@ export default function Inventory() {
               type="button"
               className="p-1.5 hover:bg-surface-2 rounded-lg text-muted hover:text-accent transition-colors"
               aria-label="Previous day"
-              onClick={() => setDate(shiftDate(date, -1))}
+              onClick={() => changeDate(shiftDate(date, -1))}
             >
               <IconArrowLeft size={17} />
             </button>
@@ -286,7 +309,7 @@ export default function Inventory() {
               <input
                 type="date"
                 value={date}
-                onChange={(e) => e.target.value && setDate(e.target.value)}
+                onChange={(e) => e.target.value && changeDate(e.target.value)}
                 className="bg-surface border border-line rounded-lg px-3 py-2 text-ink focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
               />
               <span className="hidden text-sm font-medium text-ink sm:inline">{formatDate(date)}</span>
@@ -295,7 +318,7 @@ export default function Inventory() {
               type="button"
               className="p-1.5 hover:bg-surface-2 rounded-lg text-muted hover:text-accent transition-colors"
               aria-label="Next day"
-              onClick={() => setDate(shiftDate(date, 1))}
+              onClick={() => changeDate(shiftDate(date, 1))}
             >
               <IconArrowRight size={17} />
             </button>
@@ -304,54 +327,38 @@ export default function Inventory() {
       />
       <div className="flex flex-col gap-5">
 
-      <section className="rounded-lg border border-line bg-surface p-5 sm:p-6">
-        <div className="flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between">
-          <div className="xl:flex-1">
-            <p className="mb-3 text-sm font-medium text-ink-soft">Shift</p>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" role="tablist" aria-label="Count shift">
-              {SHIFTS.map((option) => {
-                const saved = dayShifts.find((row) => row.shift === option.id);
-                return (
-                  <button
-                    key={option.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={shift === option.id}
-                    className={`relative flex flex-col items-start gap-0.5 rounded-md border px-4 py-3 text-left font-medium transition-colors ${
-                      shift === option.id
-                        ? "border-accent bg-accent-soft text-accent-dark"
-                        : "border-line text-ink-soft hover:bg-surface-2"
-                    }`}
-                    onClick={() => setShift(option.id)}
-                  >
-                    <span className="text-xs">{option.short}</span>
-                    <span className="flex flex-col text-left">
-                      <strong className="text-ink">{option.label}</strong>
-                      <span className="text-xs text-muted">{option.time}</span>
-                    </span>
-                    {saved && (
-                      <span className="absolute right-3 top-2 text-green" title={`Saved by ${saved.prepared_by || "unnamed"}`}>
-                        ✓
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+      {daySaved.length > 0 && (
+        <section className="rounded-lg border border-line bg-surface p-5 sm:p-6" aria-label="Counts saved on this day">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-medium text-ink">Counts saved on {formatDate(date)}</h2>
+            {openId && (
+              <button
+                type="button"
+                className="min-h-11 rounded-lg border border-line-strong bg-surface px-4 py-2 font-medium text-ink hover:bg-surface-2"
+                onClick={startNewCount}
+              >
+                Start a new count
+              </button>
+            )}
           </div>
-          <label className="block w-full xl:max-w-sm">
-            <span className="mb-3 block text-sm font-medium text-ink-soft">Prepared by</span>
-            <input
-              value={preparedBy}
-              onChange={(event) => setPreparedBy(event.target.value)}
-              placeholder="Name or initials on this shift"
-              maxLength={80}
-              className="w-full min-w-0 bg-surface border border-line rounded-lg px-4 py-3 text-ink focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
-            />
-            <small className="mt-2 block text-xs text-muted">Shown beside this shift in history and reports.</small>
-          </label>
-        </div>
-      </section>
+          <div className="flex flex-wrap gap-3">
+            {daySaved.map((row) => (
+              <button
+                key={row.id}
+                type="button"
+                aria-pressed={openId === row.id}
+                className={`min-h-11 rounded-md border px-4 py-2 text-left transition-colors ${
+                  openId === row.id ? "border-primary bg-primary text-white" : "border-line text-ink hover:bg-surface-2"
+                }`}
+                onClick={() => setOpenId(row.id)}
+              >
+                <span className="font-medium">{formatTime(row.counted_at)}</span>
+                <span className={openId === row.id ? "text-white/80" : "text-muted"}> · {row.prepared_by || "Name not recorded"}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {error && (
         <div className="bg-red-soft border border-red rounded-lg px-4 py-3 flex items-center gap-3">
@@ -363,8 +370,8 @@ export default function Inventory() {
           <IconSpark size={17} />
           <span>
             Opening stock carried over from the {formatDate(carriedFrom)}
-            {carriedShift ? ` ${shiftShort(carriedShift)}` : ""} close. Adjust it if the
-            shelf count disagreed.
+            {carriedTime ? `, ${formatTime(carriedTime)}` : ""} count. Adjust it if the shelf
+            count disagreed.
           </span>
         </div>
       )}
@@ -372,8 +379,8 @@ export default function Inventory() {
         <div className="bg-green-soft border border-green rounded-lg px-4 py-3 flex items-center gap-3">
           <IconCheck size={16} />
           <span>
-            The {shiftLabel(shift)} count is closed. Any change you save replaces this
-            shift's snapshot.
+            You are changing the {formatTime(savedClosing.counted_at)} count
+            {savedClosing.prepared_by ? ` by ${savedClosing.prepared_by}` : ""}. Saving replaces it.
           </span>
         </div>
       )}
@@ -432,7 +439,7 @@ export default function Inventory() {
               <div className="flex flex-col gap-1 border-b border-line px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-5">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wider text-ink-soft">Inventory</p>
-                  <h2 className="text-lg font-serif font-medium text-ink">Count sheet · {shiftShort(shift)}</h2>
+                  <h2 className="text-lg font-serif font-medium text-ink">Count sheet</h2>
                 </div>
                 <span className="text-xs text-muted">All weights in g · liquids in ml</span>
               </div>
@@ -489,7 +496,7 @@ export default function Inventory() {
 
               <p className="px-5 pt-3 pb-6 text-xs text-muted">
                 Actual usage = opening + deliveries − waste − closing. The ending count is
-                the one to take at the last minute of the shift.
+                the one to take right before you sign off.
               </p>
             </div>
 
@@ -497,7 +504,7 @@ export default function Inventory() {
               <div className="flex flex-wrap items-start justify-between gap-2 border-b border-line px-4 py-4 sm:px-5">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wider text-ink-soft">Till</p>
-                  <h2 className="text-lg font-serif font-medium text-ink">Drinks sold this shift</h2>
+                  <h2 className="text-lg font-serif font-medium text-ink">Drinks sold</h2>
                 </div>
                 <span className="inline-block px-2 py-0.5 rounded-full bg-line/50 text-xs text-ink-soft">
                   {totalDrinks} cups
@@ -513,7 +520,7 @@ export default function Inventory() {
                   value={saleSearch}
                   onChange={setSaleSearch}
                   placeholder="Search drinks, groups or ingredients…"
-                  label="Search drinks sold this shift"
+                  label="Search drinks sold"
                 />
                 <label className="flex flex-col gap-1">
                   <span className="text-xs font-semibold text-ink-soft uppercase tracking-wider block">Menu group</span>
@@ -700,31 +707,6 @@ export default function Inventory() {
                 })}
               </div>
 
-              <label className="px-4 space-y-1">
-                <span className="text-xs font-semibold text-ink-soft uppercase tracking-wider block">Shift notes</span>
-                <textarea
-                  rows={3}
-                  placeholder="Comps, spills, deliveries, anything that explains the gap…"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-ink focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
-                />
-              </label>
-
-              <button
-                className="w-full bg-primary text-white py-2 rounded-lg text-sm font-medium hover:bg-primary-active active:bg-primary-active transition-colors"
-                onClick={save}
-                disabled={saving || loading}
-              >
-                {saving
-                  ? "Saving…"
-                  : savedClosing
-                    ? `Update ${shiftShort(shift)} closing`
-                    : `Save ${shiftShort(shift)} closing`}
-              </button>
-              <p className="px-4 pt-2 pb-4 text-xs text-muted text-center">
-                Saves a permanent snapshot of this shift's variance.
-              </p>
             </div>
 
             <div className="bg-surface border border-line rounded-lg p-4">
@@ -737,6 +719,75 @@ export default function Inventory() {
             </div>
           </aside>
         </div>
+      )}
+
+      {!loading && (
+        <section className="rounded-lg border border-line bg-surface p-5 sm:p-6" aria-labelledby="sign-off-title">
+          <h2 id="sign-off-title" className="text-lg font-medium text-ink">Sign off this count</h2>
+          <p className="mt-1 text-sm text-muted">Check the numbers above, then add when you counted and who counted.</p>
+
+          <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
+            <label className="block">
+              <span className="mb-2 block text-sm font-medium text-ink-soft">Counted at</span>
+              <input
+                type="time"
+                required
+                value={countedAt}
+                onChange={(e) => setCountedAt(e.target.value)}
+                className="w-full bg-surface border border-line rounded-lg px-4 py-3 text-ink focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
+              />
+            </label>
+            <label className="block">
+              <span className="mb-2 block text-sm font-medium text-ink-soft">
+                Prepared by <span className="text-red" aria-hidden="true">*</span>
+              </span>
+              <input
+                ref={preparedByRef}
+                value={preparedBy}
+                onChange={(event) => {
+                  setPreparedBy(event.target.value);
+                  if (event.target.value.trim()) setNameMissing(false);
+                }}
+                placeholder="Name or initials"
+                maxLength={80}
+                required
+                aria-invalid={nameMissing}
+                aria-describedby={nameMissing ? "prepared-by-error" : undefined}
+                className={`w-full min-w-0 bg-surface border rounded-lg px-4 py-3 text-ink focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1 ${
+                  nameMissing ? "border-red" : "border-line"
+                }`}
+              />
+              {nameMissing && (
+                <span id="prepared-by-error" className="mt-2 block text-sm text-red">
+                  Enter who prepared this count.
+                </span>
+              )}
+            </label>
+          </div>
+
+          <label className="mt-5 block">
+            <span className="mb-2 block text-sm font-medium text-ink-soft">Notes (optional)</span>
+            <textarea
+              rows={3}
+              placeholder="Comps, spills, deliveries, anything that explains the gap…"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              className="w-full bg-surface border border-line rounded-lg px-4 py-3 text-ink focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
+            />
+          </label>
+
+          <div className="mt-6 flex flex-wrap items-center gap-4">
+            <button
+              type="button"
+              className="min-h-12 rounded-lg bg-primary px-6 py-3 font-medium text-white hover:bg-primary-active active:bg-primary-active transition-colors disabled:opacity-50"
+              onClick={save}
+              disabled={saving}
+            >
+              {saving ? "Saving…" : savedClosing ? "Update this count" : "Save count"}
+            </button>
+            <p className="text-sm text-muted">Saves a permanent snapshot of this count's variance.</p>
+          </div>
+        </section>
       )}
 
       {toast && <div className="fixed bottom-4 right-4 z-50 bg-ink text-white px-4 py-2 rounded-lg shadow-lg">{toast}</div>}

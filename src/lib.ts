@@ -8,7 +8,6 @@ import type {
   RecipeItem,
   ReportPeriod,
   SaleEntry,
-  ShiftId,
   Unit,
 } from "./types";
 
@@ -38,31 +37,29 @@ export function setCurrencySymbol(value: string) {
   }
 }
 
-export const SHIFTS: { id: ShiftId; short: string; label: string; time: string }[] = [
-  { id: "am", short: "AM", label: "Morning", time: "6am – 12pm" },
-  { id: "mid", short: "MID", label: "Mid shift", time: "12pm – 5pm" },
-  { id: "pm", short: "PM", label: "Closing shift", time: "5pm – 10pm" },
-  { id: "gy", short: "GY", label: "Graveyard", time: "10pm – 6am" },
-];
+/** "17:30" -> "5:30 PM". */
+export function formatTime(hhmm: string) {
+  const [h, m] = hhmm.split(":").map(Number);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return hhmm;
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+}
 
-export const isShiftId = (value: unknown): value is ShiftId =>
-  SHIFTS.some((shift) => shift.id === value);
+/** The local time right now as "HH:MM", the default for a new count. */
+export function nowTime(now = new Date()) {
+  return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+}
 
-export const shiftMeta = (id: ShiftId) =>
-  SHIFTS.find((shift) => shift.id === id) ?? SHIFTS[0];
+export const isTime = (value: unknown): value is string =>
+  typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 
-export const shiftShort = (id: ShiftId) => shiftMeta(id).short;
-
-export const shiftLabel = (id: ShiftId) =>
-  `${shiftMeta(id).short} · ${shiftMeta(id).label}`;
-
-/** Best guess at the shift on the floor right now, used for a fresh count. */
-export function currentShift(now = new Date()): ShiftId {
-  const hour = now.getHours();
-  if (hour >= 6 && hour < 12) return "am";
-  if (hour >= 12 && hour < 17) return "mid";
-  if (hour >= 17 && hour < 22) return "pm";
-  return "gy";
+/**
+ * Backups from before count times used fixed shifts. Same mapping as migration
+ * 0003: a graveyard count is recorded at 6 AM the next day.
+ */
+export function fromLegacyShift(date: string, value: string): { date: string; counted_at: string } {
+  if (isTime(value)) return { date, counted_at: value };
+  if (value === "gy") return { date: shiftDate(date, 1), counted_at: "06:00" };
+  return { date, counted_at: value === "am" ? "12:00" : value === "mid" ? "17:00" : "22:00" };
 }
 
 export const round2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;

@@ -84,7 +84,7 @@ function daysAgo(n: number) {
  */
 async function seedClosing(
   date: Date,
-  shift: string,
+  countedAt: string,
   openings: Record<string, { opening?: number; deliveries?: number } | number>,
   sales: { productName: string; sizeLabel: string; quantity: number }[],
   variances: Record<string, number>,
@@ -134,7 +134,7 @@ async function seedClosing(
   });
 
   const [closing] = await db.insert(closingsTable)
-    .values({ date: isoDate(date), shift, prepared_by: preparedBy, notes, created_at: isoDate(date) })
+    .values({ date: isoDate(date), counted_at: countedAt, prepared_by: preparedBy, notes, created_at: isoDate(date) })
     .returning();
   const closingId = closing.id;
 
@@ -221,6 +221,7 @@ export async function seedDemoData() {
       variances[name] = Math.round(used * (random() * 0.04 - 0.01));
     }
 
-    stock = await seedClosing(date, 'pm', openings, sales, variances, dayNotes[n % dayNotes.length], staff[n % staff.length]);
+    const countedAt = `${20 + (n % 3)}:${['05', '30', '45'][n % 3]}`;
+    stock = await seedClosing(date, countedAt, openings, sales, variances, dayNotes[n % dayNotes.length], staff[n % staff.length]);
   }
 }

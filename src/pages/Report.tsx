@@ -9,7 +9,7 @@ import {
   formatDate,
   formatDateRange,
   reportRange,
-  shiftLabel,
+  formatTime,
   todayISO,
   unitLabel,
 } from "../lib";
@@ -323,9 +323,9 @@ export default function Report() {
             <>
               <div className="grid grid-cols-2 gap-x-4 gap-y-6 px-5 py-6 sm:grid-cols-4 sm:px-6">
                 <div className="flex flex-col gap-1">
-                  <span className="text-sm font-medium text-ink-soft">Shift closes</span>
+                  <span className="text-sm font-medium text-ink-soft">Counts</span>
                   <strong className="text-3xl font-normal text-ink">{fmt(report.closing_count)}</strong>
-                  <span className="text-xs text-muted">shifts reconciled</span>
+                  <span className="text-xs text-muted">counts reconciled</span>
                 </div>
                 <div className="flex flex-col gap-1">
                   <span className="text-sm font-medium text-ink-soft">Cups sold</span>
@@ -381,7 +381,7 @@ export default function Report() {
                           <td className="py-3">
                             <strong className="text-ink">{line.name}</strong>
                             <span className="ml-0.5 text-xs text-muted">
-                              {unitLabel(line.unit)} · {line.closing_count} shift
+                              {unitLabel(line.unit)} · {line.closing_count} count
                               {line.closing_count === 1 ? "" : "s"}
                             </span>
                           </td>
@@ -428,9 +428,9 @@ export default function Report() {
               <section className="border-t border-line px-5 py-6 sm:px-6">
                 <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <h3 className="text-lg font-serif font-medium text-ink">Shift closes</h3>
+                    <h3 className="text-lg font-serif font-medium text-ink">Counts</h3>
                     <p className="mt-0.5 text-xs text-muted">
-                      Every saved shift in this period and who prepared it.
+                      Every saved count in this period and who prepared it.
                     </p>
                   </div>
                   <span className="inline-block px-2 py-0.5 rounded-full bg-line/50 text-xs text-ink-soft">
@@ -442,7 +442,7 @@ export default function Report() {
                     <thead>
                       <tr className="text-left border-b border-line">
                         <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider">Date</th>
-                        <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider">Shift</th>
+                        <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider">Time</th>
                         <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider">Prepared by</th>
                         <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Variance</th>
                       </tr>
@@ -451,7 +451,7 @@ export default function Report() {
                       {report.closings.map((closing) => (
                         <tr key={closing.id} className="border-b border-line/50">
                           <td className="py-3">{formatDate(closing.date)}</td>
-                          <td className="py-3">{shiftLabel(closing.shift)}</td>
+                          <td className="py-3">{formatTime(closing.counted_at)}</td>
                           <td className="py-3">
                             {closing.prepared_by ? (
                               <strong className="text-ink">{closing.prepared_by}</strong>
@@ -515,7 +515,7 @@ export default function Report() {
                 <section className="py-2">
                   <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <h3 className="text-lg font-serif font-medium text-ink">Shift notes</h3>
+                      <h3 className="text-lg font-serif font-medium text-ink">Count notes</h3>
                       <p className="mt-0.5 text-xs text-muted">
                         What the team recorded at closing.
                       </p>
@@ -531,9 +531,9 @@ export default function Report() {
                   ) : (
                     <ul className="m-0 list-none space-y-4 p-0">
                       {report.notes.map((note) => (
-                        <li key={`${note.date}-${note.shift}`}>
+                        <li key={`${note.date}-${note.counted_at}`}>
                           <strong className="text-ink">
-                            {formatDate(note.date)} · {shiftLabel(note.shift)}
+                            {formatDate(note.date)}, {formatTime(note.counted_at)}
                           </strong>
                           {note.prepared_by && (
                             <span className="block text-xs text-muted mt-0.5">
@@ -550,7 +550,7 @@ export default function Report() {
 
               <footer className="flex flex-col gap-2 border-t border-line px-5 py-4 text-xs text-muted sm:flex-row sm:justify-between sm:px-6">
                 <span>
-                  {report.closing_count} shift close{report.closing_count === 1 ? "" : "s"} ·
+                  {report.closing_count} count{report.closing_count === 1 ? "" : "s"} ·
                   saved snapshots only
                 </span>
                 <span className="print:block hidden">Brew Ledger · ending report</span>

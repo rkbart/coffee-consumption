@@ -1,6 +1,5 @@
 export type Unit = "g" | "ml" | "pcs";
 
-export type ShiftId = "am" | "mid" | "pm" | "gy";
 
 export interface Ingredient {
   id: number;
@@ -98,7 +97,7 @@ export interface ClosingSale {
 export interface ClosingDetail {
   id: number;
   date: string;
-  shift: ShiftId;
+  counted_at: string;
   prepared_by: string;
   notes: string;
   created_at: string;
@@ -109,7 +108,7 @@ export interface ClosingDetail {
 export interface ClosingSummary {
   id: number;
   date: string;
-  shift: ShiftId;
+  counted_at: string;
   prepared_by: string;
   notes: string;
   created_at: string;
@@ -117,9 +116,9 @@ export interface ClosingSummary {
   flagged_count: number;
 }
 
-export interface DayShiftSummary {
-  shift: ShiftId;
+export interface DaySavedCount {
   id: number;
+  counted_at: string;
   prepared_by: string;
 }
 
@@ -138,11 +137,10 @@ export interface SaleEntry {
 
 export interface DayResponse {
   date: string;
-  shift: ShiftId;
   closing: ClosingDetail | null;
   carried_from: string | null;
-  carried_from_shift: ShiftId | null;
-  shifts: DayShiftSummary[];
+  carried_from_time: string | null;
+  saved: DaySavedCount[];
   counts: CountEntry[];
   sales: SaleEntry[];
 }
@@ -202,7 +200,7 @@ export interface ReportSale {
 export interface ReportClosing {
   id: number;
   date: string;
-  shift: ShiftId;
+  counted_at: string;
   prepared_by: string;
   notes: string;
   flagged_count: number;
@@ -210,7 +208,7 @@ export interface ReportClosing {
 
 export interface ReportNote {
   date: string;
-  shift: ShiftId;
+  counted_at: string;
   prepared_by: string;
   notes: string;
 }

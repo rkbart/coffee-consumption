@@ -252,4 +252,17 @@ CREATE INDEX packaging_components_packaging_idx ON packaging_components(packagin
 CREATE INDEX product_packaging_product_idx ON product_packaging(product_id);
 `,
   },
+  {
+    // Fixed shifts become the time of the count, stored in the same `shift` column.
+    // A graveyard count (10pm-6am) is recorded at 6 AM the next day so order is kept.
+    id: '0003_count_time',
+    sql: `
+UPDATE closings SET date = date(date, '+1 day'), shift = '06:00' WHERE shift = 'gy';
+
+--> statement-breakpoint
+
+UPDATE closings SET shift = CASE shift WHEN 'am' THEN '12:00' WHEN 'mid' THEN '17:00' ELSE '22:00' END
+WHERE shift NOT GLOB '[0-2][0-9]:[0-5][0-9]';
+`,
+  },
 ];

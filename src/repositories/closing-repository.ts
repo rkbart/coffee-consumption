@@ -14,25 +14,16 @@ import type {
   CountEntry,
   Ingredient,
   SaleEntry,
-  ShiftId,
 } from '../types';
 
-const SHIFT_ORDER: Record<ShiftId, number> = { am: 0, mid: 1, pm: 2, gy: 3 };
+/** Newest first: by date, then by time of count ("HH:MM" sorts as text). */
+const newestFirst = (a: { date: string; counted_at: string }, b: { date: string; counted_at: string }) =>
+  b.date.localeCompare(a.date) || b.counted_at.localeCompare(a.counted_at);
 
 export const closingRepository = {
-  async getClosingByDate(date: string, shift: string) {
-    const rows = await db
-      .select()
-      .from(closingsTable)
-      .where(and(eq(closingsTable.date, date), eq(closingsTable.shift, shift)));
-    return rows[0] ?? null;
-  },
-
   async closingsForDate(date: string) {
     const rows = await db.select().from(closingsTable).where(eq(closingsTable.date, date));
-    return rows.sort(
-      (a, b) => (SHIFT_ORDER[a.shift as ShiftId] ?? 3) - (SHIFT_ORDER[b.shift as ShiftId] ?? 3),
-    );
+    return rows.sort((a, b) => a.counted_at.localeCompare(b.counted_at));
   },
 
   async getClosingDetail(id: number): Promise<ClosingDetail | null> {
@@ -57,28 +48,22 @@ export const closingRepository = {
     } as ClosingDetail;
   },
 
-  /** The most recent closing before a date + shift, in AM → MID → PM → GY order. */
-  async previousClosingFor(date: string, shift: string) {
-    const rank = SHIFT_ORDER[shift as ShiftId] ?? 0;
+  /** The most recent count before this date and time: where opening stock carries over from. */
+  async previousClosingFor(date: string, countedAt: string, excludeId?: number) {
     const rows = await db.select().from(closingsTable);
     const previous = rows
       .filter(
         (c) =>
-          c.date < date ||
-          (c.date === date && (SHIFT_ORDER[c.shift as ShiftId] ?? 3) < rank),
+          c.id !== excludeId &&
+          (c.date < date || (c.date === date && c.counted_at < countedAt)),
       )
-      .sort(
-        (a, b) =>
-          b.date.localeCompare(a.date) ||
-          (SHIFT_ORDER[b.shift as ShiftId] ?? 3) -
-            (SHIFT_ORDER[a.shift as ShiftId] ?? 3),
-      )[0];
+      .sort(newestFirst)[0];
     if (!previous) return null;
     const lines = await db
       .select()
       .from(closingLinesTable)
       .where(eq(closingLinesTable.closing_id, previous.id));
-    return { date: previous.date, shift: previous.shift as ShiftId, lines };
+    return { date: previous.date, counted_at: previous.counted_at, lines };
   },
 
   async listClosings(): Promise<ClosingSummary[]> {
@@ -97,7 +82,7 @@ export const closingRepository = {
         return {
           id: c.id,
           date: c.date,
-          shift: c.shift as ShiftId,
+          counted_at: c.counted_at,
           prepared_by: c.prepared_by,
           notes: c.notes,
           created_at: c.created_at,
@@ -105,28 +90,43 @@ export const closingRepository = {
           flagged_count: closingLines.filter(isFlagged).length,
         };
       })
-      .sort(
-        (a, b) =>
-          b.date.localeCompare(a.date) ||
-          (SHIFT_ORDER[b.shift as ShiftId] ?? 3) - (SHIFT_ORDER[a.shift as ShiftId] ?? 3),
-      );
+      .sort(newestFirst);
   },
 
+  /**
+   * Saves a count. With `id`, updates that count in place (its id, and so history links,
+   * stay the same). Refuses a time another count on the same date already uses, so one
+   * person's count is never silently replaced by another's.
+   */
   async saveClosing({
+    id,
     date,
-    shift = 'pm',
-    prepared_by = '',
+    counted_at,
+    prepared_by,
     notes = '',
     counts = [],
     sales = [],
   }: {
+    id?: number | null;
     date: string;
-    shift?: string;
-    prepared_by?: string;
+    counted_at: string;
+    prepared_by: string;
     notes?: string;
     counts: CountEntry[];
     sales: SaleEntry[];
   }): Promise<ClosingDetail | null> {
+    if (!prepared_by.trim()) throw new Error('Enter who prepared this count before saving.');
+
+    const clash = await db
+      .select()
+      .from(closingsTable)
+      .where(and(eq(closingsTable.date, date), eq(closingsTable.counted_at, counted_at)));
+    if (clash.some((c) => c.id !== id)) {
+      throw new Error(
+        'Another count is already saved at this time on this day. Open it from the list at the top to change it, or pick a different time.',
+      );
+    }
+
     const [ingredients, products] = await Promise.all([
       db.select().from(ingredientsTable),
       productRepository.getAll(),
@@ -139,47 +139,47 @@ export const closingRepository = {
       counts,
     });
 
-    // Upsert by date + shift: remove any existing snapshot for this slot.
-    const existing = await db
-      .select()
-      .from(closingsTable)
-      .where(and(eq(closingsTable.date, date), eq(closingsTable.shift, shift)));
-    if (existing.length > 0) {
-      await db
-        .delete(closingLinesTable)
-        .where(eq(closingLinesTable.closing_id, existing[0].id));
-      await db
-        .delete(closingSalesTable)
-        .where(eq(closingSalesTable.closing_id, existing[0].id));
-      await db.delete(closingsTable).where(eq(closingsTable.id, existing[0].id));
+    let closingId: number;
+    if (id) {
+      const updated = await db
+        .update(closingsTable)
+        .set({ date, counted_at, prepared_by: prepared_by.trim(), notes })
+        .where(eq(closingsTable.id, id))
+        .returning();
+      if (updated.length === 0) throw new Error('This count no longer exists. Reload the page and try again.');
+      closingId = id;
+      await db.delete(closingLinesTable).where(eq(closingLinesTable.closing_id, id));
+      await db.delete(closingSalesTable).where(eq(closingSalesTable.closing_id, id));
+    } else {
+      const [closing] = await db
+        .insert(closingsTable)
+        .values({
+          date,
+          counted_at,
+          prepared_by: prepared_by.trim(),
+          notes,
+          created_at: new Date().toISOString().slice(0, 10),
+        })
+        .returning();
+      closingId = closing.id;
     }
 
-    const [closing] = await db
-      .insert(closingsTable)
-      .values({
-        date,
-        shift,
-        prepared_by,
-        notes,
-        created_at: new Date().toISOString().slice(0, 10),
-      })
-      .returning();
-    const closingId = closing.id;
-
-    for (const line of lines) {
-      await db.insert(closingLinesTable).values({
-        closing_id: closingId,
-        ingredient_id: line.ingredient_id,
-        ingredient_name: line.name,
-        unit: line.unit,
-        opening: line.opening,
-        deliveries: line.deliveries,
-        waste: line.waste,
-        closing: line.closing,
-        actual_usage: line.actual_usage,
-        theoretical_usage: line.theoretical_usage,
-        variance: line.variance,
-      });
+    if (lines.length) {
+      await db.insert(closingLinesTable).values(
+        lines.map((line) => ({
+          closing_id: closingId,
+          ingredient_id: line.ingredient_id,
+          ingredient_name: line.name,
+          unit: line.unit,
+          opening: line.opening,
+          deliveries: line.deliveries,
+          waste: line.waste,
+          closing: line.closing,
+          actual_usage: line.actual_usage,
+          theoretical_usage: line.theoretical_usage,
+          variance: line.variance,
+        })),
+      );
     }
 
     const salesById = new Map(sales.map((s) => [Number(s.product_id), Number(s.quantity) || 0]));

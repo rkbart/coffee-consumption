@@ -9,8 +9,7 @@ import {
   formatDate,
   isFlagged,
   reportRange,
-  shiftLabel,
-  shiftShort,
+  formatTime,
   todayISO,
   unitLabel,
 } from "../lib";
@@ -111,7 +110,7 @@ export default function Dashboard() {
                     : "Last closing was balanced"}
                 </h2>
                 <p className="mt-1 text-white/80">
-                  {formatDate(latest.date, "long")}, {shiftLabel(latest.shift)}
+                  {formatDate(latest.date, "long")}, {formatTime(latest.counted_at)}
                   {latest.prepared_by ? `, counted by ${latest.prepared_by}` : ""}
                 </p>
                 {flagged.length > 0 && (
@@ -209,7 +208,7 @@ export default function Dashboard() {
                         <span>
                           <span className="block font-medium">{formatDate(closing.date)}</span>
                           <span className="block text-sm text-muted">
-                            {shiftShort(closing.shift)}
+                            {formatTime(closing.counted_at)}
                             {closing.prepared_by ? `, ${closing.prepared_by}` : ""}
                           </span>
                         </span>

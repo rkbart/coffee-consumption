@@ -93,7 +93,8 @@ export const productPackaging = sqliteTable('product_packaging', {
 export const closings = sqliteTable('closings', {
   id: integer('id').primaryKey(),
   date: text('date').notNull(),
-  shift: text('shift').notNull().default('pm'),
+  // Time of the count ("HH:MM"); the column kept its old name when fixed shifts were dropped.
+  counted_at: text('shift').notNull().default('22:00'),
   prepared_by: text('prepared_by').notNull().default(''),
   notes: text('notes').notNull().default(''),
   created_at: text('created_at').notNull(),
