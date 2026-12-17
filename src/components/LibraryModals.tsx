@@ -219,7 +219,7 @@ export function IngredientModal({
           </button>
           <button
             type="submit"
-            className="bg-ink text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-accent-dark transition-colors focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2"
+            className="bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-primary-active active:bg-primary-active transition-colors focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2"
             disabled={saving}
           >
             {saving ? "Saving…" : "Save ingredient"}
@@ -539,7 +539,7 @@ export function PackagingModal({
             </button>
             <button
               type="submit"
-              className="bg-ink text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-accent-dark transition-colors focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2"
+              className="bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-primary-active active:bg-primary-active transition-colors focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2"
               disabled={saving}
             >
               {saving ? "Saving…" : "Save set"}

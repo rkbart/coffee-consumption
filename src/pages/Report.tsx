@@ -162,7 +162,7 @@ export default function Report() {
   const empty = report && report.closing_count === 0;
 
   return (
-    <div>
+    <div className="flex flex-col gap-5">
       <div className="print:block hidden">
         <div className="flex items-start justify-between mb-6">
           <div>
@@ -196,7 +196,7 @@ export default function Report() {
               </button>
               <button
                 type="button"
-                className="bg-ink text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-accent-dark transition-colors disabled:opacity-50 disabled:pointer-events-none"
+                className="bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-primary-active active:bg-primary-active transition-colors disabled:opacity-50 disabled:pointer-events-none"
                 onClick={() => window.print()}
                 disabled={!report || loading}
               >
@@ -207,16 +207,17 @@ export default function Report() {
         />
       </div>
 
-      <section className="bg-surface border border-line rounded-lg p-3 sm:p-5 print:hidden">
-        <div className="flex gap-1 flex-wrap" role="group" aria-label="Report period">
+      <section className="bg-surface border border-line rounded-lg p-5 sm:p-6 print:hidden">
+        <p className="mb-3 text-sm font-medium text-ink-soft">Period</p>
+        <div className="flex gap-2 flex-wrap" role="group" aria-label="Report period">
           {PERIODS.map((option) => (
             <button
               key={option.id}
               type="button"
-              className={`min-h-11 px-3 py-2 rounded text-xs font-medium transition-colors ${
+              className={`min-h-11 rounded-md border px-4 py-2 text-sm font-medium transition-colors ${
                 period === option.id
-                  ? "bg-accent-soft text-accent-dark"
-                  : "text-ink-soft hover:bg-surface-2"
+                  ? "border-primary bg-primary text-white"
+                  : "border-line text-ink-soft hover:bg-surface-2"
               }`}
               onClick={() => applyPeriod(option.id)}
               aria-pressed={period === option.id}
@@ -225,29 +226,29 @@ export default function Report() {
             </button>
           ))}
         </div>
-        <div className="flex flex-wrap items-center gap-3 mt-4">
-          <label className="flex flex-col gap-1">
-            <span className="text-xs font-semibold text-ink-soft uppercase tracking-wider block">From</span>
+        <div className="mt-6 flex flex-wrap items-end gap-4">
+          <label className="flex flex-col gap-2">
+            <span className="text-sm font-medium text-ink-soft">From</span>
             <input
               type="date"
               value={from}
               onChange={(event) => setDate("from", event.target.value)}
-              className="bg-surface border border-line rounded-lg px-3 py-2 text-ink focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
+              className="bg-surface border border-line rounded-lg px-4 py-2.5 text-ink focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
             />
           </label>
-          <span className="text-muted mx-1" aria-hidden="true">→</span>
-          <label className="flex flex-col gap-1">
-            <span className="text-xs font-semibold text-ink-soft uppercase tracking-wider block">To</span>
+          <span className="hidden pb-3 text-muted sm:inline" aria-hidden="true">→</span>
+          <label className="flex flex-col gap-2">
+            <span className="text-sm font-medium text-ink-soft">To</span>
             <input
               type="date"
               value={to}
               onChange={(event) => setDate("to", event.target.value)}
-              className="bg-surface border border-line rounded-lg px-3 py-2 text-ink focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
+              className="bg-surface border border-line rounded-lg px-4 py-2.5 text-ink focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
             />
           </label>
           <button
             type="button"
-            className="px-3 py-1.5 text-xs font-medium bg-surface border border-line rounded-lg text-ink-soft hover:bg-surface-2 hover:text-ink transition-colors"
+            className="min-h-11 px-4 py-2 text-sm font-medium bg-surface border border-line rounded-lg text-ink-soft hover:bg-surface-2 hover:text-ink transition-colors"
             onClick={() => {
               setFrom(monthRange.from);
               setTo(today);
@@ -260,14 +261,14 @@ export default function Report() {
       </section>
 
       {error && (
-        <div className="bg-red-soft border border-red rounded-lg p-3">{error}</div>
+        <div className="bg-red-soft border border-red rounded-lg px-4 py-3">{error}</div>
       )}
 
       {!report && loading ? (
         <div className="bg-surface border border-line rounded-lg h-96 flex items-center justify-center" />
       ) : report ? (
         <article className="bg-surface border border-line rounded-lg overflow-hidden" aria-busy={loading}>
-          <header className="flex flex-col gap-3 border-b border-line px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-6 sm:py-5">
+          <header className="flex flex-col gap-3 border-b border-line px-5 py-5 sm:flex-row sm:items-start sm:justify-between sm:px-6 sm:py-6">
             <div className="min-w-0">
               <p className="text-xs font-semibold uppercase tracking-wider text-ink-soft">Ending report</p>
               <h2 className="text-lg font-serif font-medium text-ink">
@@ -301,7 +302,7 @@ export default function Report() {
                 Widen the date range or save a daily closing to start the report.
               </p>
               <div className="mt-4 flex gap-2 print:hidden">
-                <Link className="bg-ink text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-accent-dark transition-colors inline-flex items-center gap-2" to="/inventory">
+                <Link className="bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-primary-active active:bg-primary-active transition-colors inline-flex items-center gap-2" to="/inventory">
                   <IconInventory size={16} /> Go to the count sheet
                 </Link>
                 <button
@@ -320,33 +321,33 @@ export default function Report() {
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-4 sm:p-6">
+              <div className="grid grid-cols-2 gap-x-4 gap-y-6 px-5 py-6 sm:grid-cols-4 sm:px-6">
                 <div className="flex flex-col gap-1">
-                  <span className="text-xs font-semibold text-ink-soft uppercase tracking-wider">Shift closes</span>
-                  <strong className="text-lg font-serif font-medium text-ink">{fmt(report.closing_count)}</strong>
+                  <span className="text-sm font-medium text-ink-soft">Shift closes</span>
+                  <strong className="text-3xl font-normal text-ink">{fmt(report.closing_count)}</strong>
                   <span className="text-xs text-muted">shifts reconciled</span>
                 </div>
                 <div className="flex flex-col gap-1">
-                  <span className="text-xs font-semibold text-ink-soft uppercase tracking-wider">Cups sold</span>
-                  <strong className="text-lg font-serif font-medium text-ink">{fmt(report.total_cups)}</strong>
+                  <span className="text-sm font-medium text-ink-soft">Cups sold</span>
+                  <strong className="text-3xl font-normal text-ink">{fmt(report.total_cups)}</strong>
                   <span className="text-xs text-muted">across the period</span>
                 </div>
                 <div className="flex flex-col gap-1">
-                  <span className="text-xs font-semibold text-ink-soft uppercase tracking-wider">Flagged entries</span>
-                  <strong className={`text-lg font-serif font-medium ${report.flagged_lines ? "text-red" : "text-ink-soft"}`}>
+                  <span className="text-sm font-medium text-ink-soft">Flagged entries</span>
+                  <strong className={`text-3xl font-normal ${report.flagged_lines ? "text-red" : "text-ink"}`}>
                     {fmt(report.flagged_lines)}
                   </strong>
                   <span className="text-xs text-muted">{report.flagged_closes} closings affected</span>
                 </div>
                 <div className="flex flex-col gap-1">
-                  <span className="text-xs font-semibold text-ink-soft uppercase tracking-wider">Ingredients tracked</span>
-                  <strong className="text-lg font-serif font-medium text-ink">{fmt(report.lines.length)}</strong>
+                  <span className="text-sm font-medium text-ink-soft">Ingredients tracked</span>
+                  <strong className="text-3xl font-normal text-ink">{fmt(report.lines.length)}</strong>
                   <span className="text-xs text-muted">stock lines in the report</span>
                 </div>
               </div>
 
-              <section className="border-t border-line px-4 py-4 sm:px-6">
-                <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+              <section className="border-t border-line px-5 py-6 sm:px-6">
+                <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <h3 className="text-lg font-serif font-medium text-ink">Stock movement &amp; variance</h3>
                     <p className="mt-0.5 text-xs text-muted">
@@ -360,44 +361,44 @@ export default function Report() {
                   <table className="w-full min-w-[760px] border-collapse text-sm">
                     <thead>
                       <tr className="text-left border-b border-line">
-                        <th className="pb-2 font-medium text-ink-soft text-xs uppercase tracking-wider">Ingredient</th>
-                        <th className="pb-2 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Opening</th>
-                        <th className="pb-2 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Deliv.</th>
-                        <th className="pb-2 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Waste</th>
-                        <th className="pb-2 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Ending</th>
-                        <th className="pb-2 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Actual</th>
-                        <th className="pb-2 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Theory</th>
-                        <th className="pb-2 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Variance</th>
-                        <th className="pb-2 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Gap</th>
+                        <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider">Ingredient</th>
+                        <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Opening</th>
+                        <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Deliv.</th>
+                        <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Waste</th>
+                        <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Ending</th>
+                        <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Actual</th>
+                        <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Theory</th>
+                        <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Variance</th>
+                        <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Gap</th>
                       </tr>
                     </thead>
                     <tbody>
                       {sortedLines.map((line) => (
                         <tr
                           key={`${line.ingredient_id}-${line.name}-${line.unit}`}
-                          className={line.flagged_closes ? "bg-red-soft/30" : ""}
+                          className={`border-b border-line/60 ${line.flagged_closes ? "bg-red-soft/30" : ""}`}
                         >
-                          <td className="pb-3">
+                          <td className="py-3">
                             <strong className="text-ink">{line.name}</strong>
                             <span className="ml-0.5 text-xs text-muted">
                               {unitLabel(line.unit)} · {line.closing_count} shift
                               {line.closing_count === 1 ? "" : "s"}
                             </span>
                           </td>
-                          <td className="pb-3 text-right [font-variant-numeric:tabular-nums]">{fmt(line.opening)}</td>
-                          <td className="pb-3 text-right [font-variant-numeric:tabular-nums]">{fmt(line.deliveries)}</td>
-                          <td className="pb-3 text-right [font-variant-numeric:tabular-nums]">{fmt(line.waste)}</td>
-                          <td className="pb-3 text-right [font-variant-numeric:tabular-nums]">{fmt(line.ending_stock)}</td>
-                          <td className="pb-3 text-right [font-variant-numeric:tabular-nums] font-medium text-ink">{fmt(line.actual_usage)}</td>
-                          <td className="pb-3 text-right [font-variant-numeric:tabular-nums]">{fmt(line.theoretical_usage)}</td>
-                          <td className="pb-3 text-right">
+                          <td className="py-3 text-right [font-variant-numeric:tabular-nums]">{fmt(line.opening)}</td>
+                          <td className="py-3 text-right [font-variant-numeric:tabular-nums]">{fmt(line.deliveries)}</td>
+                          <td className="py-3 text-right [font-variant-numeric:tabular-nums]">{fmt(line.waste)}</td>
+                          <td className="py-3 text-right [font-variant-numeric:tabular-nums]">{fmt(line.ending_stock)}</td>
+                          <td className="py-3 text-right [font-variant-numeric:tabular-nums] font-medium text-ink">{fmt(line.actual_usage)}</td>
+                          <td className="py-3 text-right [font-variant-numeric:tabular-nums]">{fmt(line.theoretical_usage)}</td>
+                          <td className="py-3 text-right">
                             <VariancePill
                               variance={line.variance}
                               theoretical={line.theoretical_usage}
                               unit={line.unit}
                             />
                           </td>
-                          <td className="pb-3 text-right [font-variant-numeric:tabular-nums]">
+                          <td className="py-3 text-right [font-variant-numeric:tabular-nums]">
                             <span
                               className={
                                 (line.variance_pct ?? 0) > 0
@@ -417,15 +418,15 @@ export default function Report() {
                     </tbody>
                   </table>
                 </div>
-                <p className="px-4 pb-5 pt-2 text-xs text-muted sm:px-6 sm:pb-6">
+                <p className="pt-4 text-xs text-muted">
                   Actual usage = opening + deliveries − waste − ending stock. Variance =
                   actual − theoretical. A positive gap is stock that left without a
                   recorded sale; a negative gap is less used than the recipes expected.
                 </p>
               </section>
 
-              <section className="border-t border-line px-4 py-4 sm:px-6">
-                <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+              <section className="border-t border-line px-5 py-6 sm:px-6">
+                <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <h3 className="text-lg font-serif font-medium text-ink">Shift closes</h3>
                     <p className="mt-0.5 text-xs text-muted">
@@ -440,25 +441,25 @@ export default function Report() {
                   <table className="w-full min-w-[480px] border-collapse text-sm">
                     <thead>
                       <tr className="text-left border-b border-line">
-                        <th className="pb-2 font-medium text-ink-soft text-xs uppercase tracking-wider">Date</th>
-                        <th className="pb-2 font-medium text-ink-soft text-xs uppercase tracking-wider">Shift</th>
-                        <th className="pb-2 font-medium text-ink-soft text-xs uppercase tracking-wider">Prepared by</th>
-                        <th className="pb-2 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Variance</th>
+                        <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider">Date</th>
+                        <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider">Shift</th>
+                        <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider">Prepared by</th>
+                        <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Variance</th>
                       </tr>
                     </thead>
                     <tbody>
                       {report.closings.map((closing) => (
                         <tr key={closing.id} className="border-b border-line/50">
-                          <td className="pb-3">{formatDate(closing.date)}</td>
-                          <td className="pb-3">{shiftLabel(closing.shift)}</td>
-                          <td className="pb-3">
+                          <td className="py-3">{formatDate(closing.date)}</td>
+                          <td className="py-3">{shiftLabel(closing.shift)}</td>
+                          <td className="py-3">
                             {closing.prepared_by ? (
                               <strong className="text-ink">{closing.prepared_by}</strong>
                             ) : (
                               <span className="text-muted">Not recorded</span>
                             )}
                           </td>
-                          <td className="pb-3 text-right">
+                          <td className="py-3 text-right">
                             {closing.flagged_count > 0 ? (
                               <span className="text-red">{closing.flagged_count} flagged</span>
                             ) : (
@@ -472,9 +473,9 @@ export default function Report() {
                 </div>
               </section>
 
-              <div className="grid grid-cols-1 gap-6 p-4 sm:p-6 lg:grid-cols-2">
-                <section className="border-t border-line px-0 py-4">
-                  <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+              <div className="grid grid-cols-1 gap-x-10 border-t border-line px-5 py-6 sm:px-6 lg:grid-cols-2">
+                <section className="py-2">
+                  <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <h3 className="text-lg font-serif font-medium text-ink">Drinks sold</h3>
                       <p className="mt-0.5 text-xs text-muted">
@@ -493,17 +494,17 @@ export default function Report() {
                     <table className="w-full border-collapse text-sm">
                       <thead>
                         <tr className="text-left border-b border-line">
-                          <th className="pb-2 font-medium text-ink-soft text-xs uppercase tracking-wider">Beverage</th>
-                          <th className="pb-2 font-medium text-ink-soft text-xs uppercase tracking-wider">Size</th>
-                          <th className="pb-2 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Cups</th>
+                          <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider">Beverage</th>
+                          <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider">Size</th>
+                          <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Cups</th>
                         </tr>
                       </thead>
                       <tbody>
                         {report.sales.map((sale) => (
                           <tr key={`${sale.product_name}-${sale.size_label}`} className="border-b border-line/50">
-                            <td className="pb-3">{sale.product_name}</td>
-                            <td className="pb-3">{sale.size_label || "—"}</td>
-                            <td className="pb-3 text-right [font-variant-numeric:tabular-nums] font-medium text-ink">{fmt(sale.quantity)}</td>
+                            <td className="py-3">{sale.product_name}</td>
+                            <td className="py-3">{sale.size_label || "—"}</td>
+                            <td className="py-3 text-right [font-variant-numeric:tabular-nums] font-medium text-ink">{fmt(sale.quantity)}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -511,8 +512,8 @@ export default function Report() {
                   )}
                 </section>
 
-                <section className="border-t border-line px-0 py-4">
-                  <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+                <section className="py-2">
+                  <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <h3 className="text-lg font-serif font-medium text-ink">Shift notes</h3>
                       <p className="mt-0.5 text-xs text-muted">
@@ -528,7 +529,7 @@ export default function Report() {
                       No notes were left in this range.
                     </p>
                   ) : (
-                    <ul className="pb-6 space-y-2">
+                    <ul className="m-0 list-none space-y-4 p-0">
                       {report.notes.map((note) => (
                         <li key={`${note.date}-${note.shift}`}>
                           <strong className="text-ink">
@@ -539,7 +540,7 @@ export default function Report() {
                               Prepared by {note.prepared_by}
                             </span>
                           )}
-                          <span className="text-sm text-muted">{note.notes}</span>
+                          <span className="mt-1 block text-sm text-ink-soft">{note.notes}</span>
                         </li>
                       ))}
                     </ul>
@@ -547,7 +548,7 @@ export default function Report() {
                 </section>
               </div>
 
-              <footer className="flex flex-col gap-2 border-t border-line px-4 py-4 text-xs text-muted sm:flex-row sm:justify-between sm:px-6">
+              <footer className="flex flex-col gap-2 border-t border-line px-5 py-4 text-xs text-muted sm:flex-row sm:justify-between sm:px-6">
                 <span>
                   {report.closing_count} shift close{report.closing_count === 1 ? "" : "s"} ·
                   saved snapshots only

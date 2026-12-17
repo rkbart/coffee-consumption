@@ -63,7 +63,7 @@ export default function Pagination({
               key={token}
               className={`flex h-11 min-w-11 items-center justify-center rounded-lg text-sm font-medium transition-colors ${
                 token === page
-                  ? "bg-ink text-white"
+                  ? "bg-primary text-white"
                   : "bg-surface text-ink hover:bg-surface-2 border border-line"
               }`}
               onClick={() => onPageChange(token)}

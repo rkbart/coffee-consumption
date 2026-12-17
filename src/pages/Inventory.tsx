@@ -289,7 +289,7 @@ export default function Inventory() {
                 onChange={(e) => e.target.value && setDate(e.target.value)}
                 className="bg-surface border border-line rounded-lg px-3 py-2 text-ink focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
               />
-              <span className="text-sm font-medium text-ink">{formatDate(date)}</span>
+              <span className="hidden text-sm font-medium text-ink sm:inline">{formatDate(date)}</span>
             </label>
             <button
               type="button"
@@ -302,12 +302,13 @@ export default function Inventory() {
           </div>
         }
       />
+      <div className="flex flex-col gap-5">
 
-      <section className="rounded-lg border border-line bg-surface p-3 sm:p-5">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <p className="text-xs font-semibold text-ink-soft uppercase tracking-wider">Shift</p>
-            <div className="flex flex-wrap gap-1" role="tablist" aria-label="Count shift">
+      <section className="rounded-lg border border-line bg-surface p-5 sm:p-6">
+        <div className="flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between">
+          <div className="xl:flex-1">
+            <p className="mb-3 text-sm font-medium text-ink-soft">Shift</p>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" role="tablist" aria-label="Count shift">
               {SHIFTS.map((option) => {
                 const saved = dayShifts.find((row) => row.shift === option.id);
                 return (
@@ -316,10 +317,10 @@ export default function Inventory() {
                     type="button"
                     role="tab"
                     aria-selected={shift === option.id}
-                    className={`px-3 py-2 rounded-lg font-medium transition-colors ${
+                    className={`relative flex flex-col items-start gap-0.5 rounded-md border px-4 py-3 text-left font-medium transition-colors ${
                       shift === option.id
-                        ? "bg-accent-soft text-accent-dark"
-                        : "text-ink-soft hover:bg-surface-2"
+                        ? "border-accent bg-accent-soft text-accent-dark"
+                        : "border-line text-ink-soft hover:bg-surface-2"
                     }`}
                     onClick={() => setShift(option.id)}
                   >
@@ -329,7 +330,7 @@ export default function Inventory() {
                       <span className="text-xs text-muted">{option.time}</span>
                     </span>
                     {saved && (
-                      <span className="ml-2 text-green" title={`Saved by ${saved.prepared_by || "unnamed"}`}>
+                      <span className="absolute right-3 top-2 text-green" title={`Saved by ${saved.prepared_by || "unnamed"}`}>
                         ✓
                       </span>
                     )}
@@ -338,27 +339,27 @@ export default function Inventory() {
               })}
             </div>
           </div>
-          <label className="w-full space-y-1 sm:max-w-sm">
-            <span className="text-xs font-semibold text-ink-soft uppercase tracking-wider block">Prepared by</span>
+          <label className="block w-full xl:max-w-sm">
+            <span className="mb-3 block text-sm font-medium text-ink-soft">Prepared by</span>
             <input
               value={preparedBy}
               onChange={(event) => setPreparedBy(event.target.value)}
               placeholder="Name or initials on this shift"
               maxLength={80}
-              className="w-full min-w-0 bg-surface border border-line rounded-lg px-3 py-2 text-ink focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
+              className="w-full min-w-0 bg-surface border border-line rounded-lg px-4 py-3 text-ink focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
             />
-            <small className="text-xs text-muted">Shown beside this shift in history and reports.</small>
+            <small className="mt-2 block text-xs text-muted">Shown beside this shift in history and reports.</small>
           </label>
         </div>
       </section>
 
       {error && (
-        <div className="bg-red-soft border border-red rounded-lg p-3 flex items-center gap-2">
+        <div className="bg-red-soft border border-red rounded-lg px-4 py-3 flex items-center gap-3">
           {error}
         </div>
       )}
       {carriedFrom && !savedClosing && (
-        <div className="bg-accent-soft border border-accent rounded-lg p-3 flex items-center gap-2">
+        <div className="bg-accent-soft border border-accent rounded-lg px-4 py-3 flex items-center gap-3">
           <IconSpark size={17} />
           <span>
             Opening stock carried over from the {formatDate(carriedFrom)}
@@ -368,7 +369,7 @@ export default function Inventory() {
         </div>
       )}
       {savedClosing && (
-        <div className="bg-green-soft border border-green rounded-lg p-3 flex items-center gap-2">
+        <div className="bg-green-soft border border-green rounded-lg px-4 py-3 flex items-center gap-3">
           <IconCheck size={16} />
           <span>
             The {shiftLabel(shift)} count is closed. Any change you save replaces this
@@ -382,8 +383,8 @@ export default function Inventory() {
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <section className="flex flex-col gap-4 lg:col-span-8">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
-              <div className="flex items-center gap-3 bg-surface-2 rounded-lg p-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="flex items-start gap-3 rounded-md border border-line bg-surface p-4">
                 <span className="w-8 h-8 rounded bg-green-soft text-green flex items-center justify-center"><IconCoffee size={20} /></span>
                 <div>
                   <p className="text-xs font-semibold text-ink-soft uppercase tracking-wider">Coffee usage</p>
@@ -399,7 +400,7 @@ export default function Inventory() {
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-3 bg-surface-2 rounded-lg p-3">
+              <div className="flex items-start gap-3 rounded-md border border-line bg-surface p-4">
                 <span className="w-8 h-8 rounded bg-accent-dark/10 text-accent-dark flex items-center justify-center"><IconMilk size={20} /></span>
                 <div>
                   <p className="text-xs font-semibold text-ink-soft uppercase tracking-wider">Milk usage</p>
@@ -415,7 +416,7 @@ export default function Inventory() {
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-3 bg-surface-2 rounded-lg p-3">
+              <div className="flex items-start gap-3 rounded-md border border-line bg-surface p-4">
                 <span className="w-8 h-8 rounded bg-line/50 text-ink-soft flex items-center justify-center"><IconCheck size={20} /></span>
                 <div>
                   <p className="text-xs font-semibold text-ink-soft uppercase tracking-wider">Drinks logged</p>
@@ -428,7 +429,7 @@ export default function Inventory() {
             </div>
 
             <div className="bg-surface border border-line rounded-lg overflow-hidden">
-              <div className="flex flex-col gap-1 border-b border-line px-3 pb-2 pt-3 sm:mb-3 sm:flex-row sm:items-start sm:justify-between sm:px-5 sm:pt-0">
+              <div className="flex flex-col gap-1 border-b border-line px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-5">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wider text-ink-soft">Inventory</p>
                   <h2 className="text-lg font-serif font-medium text-ink">Count sheet · {shiftShort(shift)}</h2>
@@ -436,7 +437,7 @@ export default function Inventory() {
                 <span className="text-xs text-muted">All weights in g · liquids in ml</span>
               </div>
 
-              <div className="overflow-x-auto px-3 pb-4 sm:px-5">
+              <div className="overflow-x-auto px-4 pb-4 pt-2 sm:px-5">
                 <table className="w-full min-w-[680px] border-collapse text-sm">
                   <thead>
                     <tr className="text-left border-b border-line">
@@ -452,9 +453,9 @@ export default function Inventory() {
                     {lines.map((line) => (
                       <tr key={line.ingredient.id} className="border-b border-line/50">
                         <td className="pb-3">
-          <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex items-center gap-2">
                             <span
-                              className={`w-2 h-2 rounded-full ${line.ingredient.unit === "g" ? "bg-green" : "bg-accent-dark"}`}
+                              className={`w-2 h-2 shrink-0 rounded-full ${line.ingredient.unit === "g" ? "bg-green" : "bg-accent-dark"}`}
                             />
                             <div>
                               <strong className="text-ink">{line.ingredient.name}</strong>
@@ -493,7 +494,7 @@ export default function Inventory() {
             </div>
 
             <div className="bg-surface border border-line rounded-lg overflow-hidden">
-              <div className="flex flex-wrap items-start justify-between gap-2 border-b border-line px-3 pb-2 pt-3 sm:mb-3 sm:px-5 sm:pt-0">
+              <div className="flex flex-wrap items-start justify-between gap-2 border-b border-line px-4 py-4 sm:px-5">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wider text-ink-soft">Till</p>
                   <h2 className="text-lg font-serif font-medium text-ink">Drinks sold this shift</h2>
@@ -624,7 +625,7 @@ export default function Inventory() {
 
           <aside className="lg:col-span-4 flex flex-col gap-4">
             <div className="bg-surface border border-line rounded-lg overflow-hidden">
-              <div className="flex flex-wrap items-start justify-between gap-2 border-b border-line px-3 pb-2 pt-3 sm:mb-3 sm:px-4 sm:pt-0">
+              <div className="flex flex-wrap items-start justify-between gap-2 border-b border-line px-4 py-4 sm:px-5">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wider text-ink-soft">The reconciliation</p>
                   <h2 className="text-lg font-serif font-medium text-ink">Variance</h2>
@@ -642,14 +643,14 @@ export default function Inventory() {
                 )}
               </div>
 
-              <div className="space-y-3 px-4 pb-4">
+              <div className="space-y-3 p-4 sm:p-5">
                 {lines.map((line) => {
                   const status = varianceStatus(line);
                   const width = line.theoretical
                     ? Math.min(100, (Math.abs(line.actual - line.theoretical) / Math.max(line.theoretical, 1)) * 100)
                     : 0;
                   return (
-                    <div className="p-3 bg-surface-2 rounded-lg" key={line.ingredient.id}>
+                    <div className="rounded-md bg-surface-2 p-4" key={line.ingredient.id}>
                       <div className="flex items-center justify-between">
                         <strong className="text-ink">{line.ingredient.name}</strong>
                         <VariancePill
@@ -711,7 +712,7 @@ export default function Inventory() {
               </label>
 
               <button
-                className="w-full bg-ink text-white py-2 rounded-lg text-sm font-medium hover:bg-accent-dark transition-colors"
+                className="w-full bg-primary text-white py-2 rounded-lg text-sm font-medium hover:bg-primary-active active:bg-primary-active transition-colors"
                 onClick={save}
                 disabled={saving || loading}
               >
@@ -739,6 +740,7 @@ export default function Inventory() {
       )}
 
       {toast && <div className="fixed bottom-4 right-4 z-50 bg-ink text-white px-4 py-2 rounded-lg shadow-lg">{toast}</div>}
+      </div>
     </>
   );
 }

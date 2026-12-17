@@ -88,7 +88,7 @@ export default function App({ dbReady }: { dbReady: Promise<void> }) {
     <div className="app-shell flex h-screen h-[100dvh] overflow-hidden bg-bg text-ink" data-currency={currency}>
       <aside
         id="mobile-navigation"
-        className={`fixed inset-y-0 left-0 z-40 flex w-72 max-w-[calc(100vw-3rem)] flex-col overflow-y-auto border-r border-line bg-surface transition-transform duration-200 md:visible md:static md:z-auto md:w-64 md:max-w-none md:translate-x-0 md:shadow-none print:hidden ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-72 max-w-[calc(100vw-3rem)] flex-col overflow-y-auto border-r border-line bg-surface transition-transform duration-200 lg:visible lg:static lg:z-auto lg:w-64 lg:max-w-none lg:translate-x-0 lg:shadow-none print:hidden ${
           mobileNavOpen ? "visible translate-x-0 shadow-xl" : "invisible -translate-x-full"
         }`}
         aria-label="Main navigation"
@@ -103,7 +103,7 @@ export default function App({ dbReady }: { dbReady: Promise<void> }) {
           </span>
           <button
             type="button"
-            className="ml-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-ink md:hidden"
+            className="ml-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-ink lg:hidden"
             onClick={() => setMobileNavOpen(false)}
             aria-label="Close navigation"
           >
@@ -148,7 +148,7 @@ export default function App({ dbReady }: { dbReady: Promise<void> }) {
 
       <button
         type="button"
-        className={`fixed inset-0 z-30 bg-ink/40 transition-opacity md:hidden print:hidden ${
+        className={`fixed inset-0 z-30 bg-ink/40 transition-opacity lg:hidden print:hidden ${
           mobileNavOpen ? "visible opacity-100" : "invisible opacity-0"
         }`}
         onClick={() => setMobileNavOpen(false)}
@@ -157,7 +157,7 @@ export default function App({ dbReady }: { dbReady: Promise<void> }) {
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-4 py-2.5 md:hidden print:hidden">
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-4 py-2.5 lg:hidden print:hidden">
           <div className="flex min-w-0 items-center gap-2">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent-dark">
               <IconCoffee size={20} />
@@ -186,7 +186,8 @@ export default function App({ dbReady }: { dbReady: Promise<void> }) {
                 <p className="text-red">Something went wrong setting up the app: {dbError}</p>
               </div>
             ) : (
-              <Routes>
+              // Skeleton mounts pages while loading; remount once the DB (and first-visit seed) is ready.
+              <Routes key={dbLoaded ? "ready" : "loading"}>
             <Route
               path="/"
               element={

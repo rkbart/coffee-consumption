@@ -187,3 +187,9 @@ export const IconSpark = ({ size, className }: IconProps) => (
     <path d="m12 3 1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4L12 3ZM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z" />
   </svg>
 );
+
+export const IconChevronDown = ({ size, className }: IconProps) => (
+  <svg {...base(size)} className={className}>
+    <path d="m6 9 6 6 6-6" />
+  </svg>
+);

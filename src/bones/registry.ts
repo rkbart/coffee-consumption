@@ -11,7 +11,7 @@ import _report from './report.bones.json'
 import _history from './history.bones.json'
 import _settings from './settings.bones.json'
 
-configureBoneyard({"color":"#f3ece1","darkColor":"#221a15","animate":"shimmer","shimmerColor":"#f7efe3","speed":"1.6s","shimmerAngle":110,"stagger":true,"transition":300})
+configureBoneyard({"color":"#e6eaee","darkColor":"#16202a","animate":"shimmer","shimmerColor":"#f1f4f7","speed":"1.6s","shimmerAngle":110,"stagger":true,"transition":300})
 
 registerBones({
   "dashboard": _dashboard,

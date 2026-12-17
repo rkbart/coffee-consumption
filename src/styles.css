@@ -10,21 +10,22 @@
   }
 
   :root {
-    --color-ink: #221a15;
-    --color-ink-soft: #463a30;
-    --color-muted: #85766a;
-    --color-line: #e8dfd2;
-    --color-line-strong: #d9cdbb;
-    --color-accent: #a85b2b;
-    --color-accent-dark: #8a471f;
-    --color-accent-soft: #f4e5d7;
-    --color-green: #3f6b52;
-    --color-green-soft: #e6efe7;
-    --color-red: #a6412f;
-    --color-red-soft: #f8e5df;
-    --color-surface: #fffcf8;
-    --color-surface-2: #f3ece1;
-    --color-bg: #f5f0e8;
+    --font-serif: "Inter", -apple-system, "Segoe UI", sans-serif;
+    --color-ink: #111111;
+    --color-ink-soft: #333333;
+    --color-muted: #5f5f5f;
+    --color-line: #e3e3e3;
+    --color-line-strong: #bdbdbd;
+    --color-accent: #111111;
+    --color-accent-dark: #000000;
+    --color-accent-soft: #efefef;
+    --color-green: #3f7550;
+    --color-green-soft: #e1ebe3;
+    --color-red: #a9483c;
+    --color-red-soft: #f3e2de;
+    --color-surface: #ffffff;
+    --color-surface-2: #f4f4f4;
+    --color-bg: #ffffff;
   }
 
   html,
@@ -33,11 +34,8 @@
     padding: 0;
     -webkit-font-smoothing: antialiased;
     font-size: 15px;
-    line-height: 1.5;
-    background-attachment: fixed;
-    background-image:
-      radial-gradient(900px 480px at 85% -10%, rgba(214, 178, 137, 0.22), transparent 70%),
-      radial-gradient(700px 420px at 0% 100%, rgba(197, 163, 128, 0.13), transparent 70%);
+    line-height: 1.55;
+    background: var(--color-bg);
   }
 
   h1,
@@ -45,7 +43,7 @@
   h3 {
     font-family: var(--font-serif);
     font-weight: 500;
-    letter-spacing: -0.015em;
+    letter-spacing: -0.01em;
     margin: 0;
     color: var(--color-ink);
   }
@@ -74,6 +72,31 @@
   button {
     cursor: pointer;
   }
+
+  /* Preflight makes svg display:block, which stacked icons above button labels.
+     :where keeps specificity at (0,0,1) so utilities like .flex still win. */
+  :where(button, a):has(> svg) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  /* Page titles are large, not heavy. */
+  h1 {
+    font-weight: 400;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+    }
+  }
 }
 
 @media print {
@@ -92,6 +115,31 @@
   }
 }
 
+/* Zero specificity so utilities such as min-w-11 still win. */
+:where(.app-main) :where(article, section, aside, .grid > *, .flex > :not(svg)) {
+  min-width: 0;
+}
+
+/* Inputs use the small 6px corner even where markup says rounded-lg. */
+:is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):is(.rounded-lg, .rounded-md) {
+  border-radius: 6px;
+}
+
+/* Links are black now, so an underline marks them as links. */
+a.text-accent {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Icons keep their size inside flex rows. */
+:where(svg) {
+  flex-shrink: 0;
+}
+
+.app-main :is(h1, h2, h3, p, strong, span) {
+  overflow-wrap: break-word;
+}
+
 body.modal-open .app-main {
   overflow: hidden;
 }
@@ -108,6 +156,10 @@ body.mobile-nav-open .app-main {
 }
 
 @media (max-width: 639px) {
+  html {
+    font-size: 14px;
+  }
+
   .app-main button {
     min-height: 44px;
     max-width: 100%;

@@ -134,7 +134,7 @@ export default function History() {
           <p className="mt-1 text-muted text-sm max-w-xs mx-auto">
             Finish a daily count and save it to start building the ledger.
           </p>
-          <Link className="mt-4 bg-ink text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-accent-dark transition-colors" to="/inventory">
+          <Link className="mt-4 bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-primary-active active:bg-primary-active transition-colors" to="/inventory">
             Go to the count sheet
           </Link>
         </div>

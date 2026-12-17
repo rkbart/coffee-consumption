@@ -125,7 +125,7 @@ export default function Library() {
         description="Manage ingredient costs and complete packaging sets. Each set groups all items used for a drink size and shows their combined cost per drink."
         actions={
           <button
-            className="bg-ink text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-accent-dark transition-colors focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2"
+            className="bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-primary-active active:bg-primary-active transition-colors focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2"
             onClick={() =>
               tab === "ingredients"
                 ? setIngredientModal("new")
@@ -220,7 +220,7 @@ export default function Library() {
               <div className="text-center py-6">
                 <p className="text-muted">{query ? "No ingredients match this search." : "No ingredients yet."}</p>
                 <button
-                  className="bg-ink text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-accent-dark transition-colors focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2"
+                  className="bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-primary-active active:bg-primary-active transition-colors focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2"
                   onClick={() => (query ? setSearch("") : setIngredientModal("new"))}
                 >
                   {query ? "Clear search" : "Add the first ingredient"}
@@ -280,7 +280,7 @@ export default function Library() {
               <div className="text-center py-6">
                 <p className="text-muted">{query ? "No packaging sets or components match this search." : "No packaging sets yet."}</p>
                 <button
-                  className="bg-ink text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-accent-dark transition-colors focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2"
+                  className="bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-primary-active active:bg-primary-active transition-colors focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2"
                   onClick={() => (query ? setSearch("") : setPackagingModal("new"))}
                 >
                   {query ? "Clear search" : "Add the first packaging set"}

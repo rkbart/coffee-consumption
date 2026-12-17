@@ -211,7 +211,7 @@ export default function Settings() {
                 <strong className="text-lg font-serif font-medium text-ink">{currencyExample(currency)}</strong>
               </div>
               <button
-                className="bg-ink text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-accent-dark transition-colors"
+                className="bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-primary-active active:bg-primary-active transition-colors"
                 type="submit"
                 disabled={saving}
               >
@@ -234,7 +234,7 @@ export default function Settings() {
               <div className="px-4 pb-4 flex flex-wrap gap-2">
               <button
                 type="button"
-                className="max-w-full bg-ink text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-accent-dark transition-colors inline-flex items-center gap-2"
+                className="max-w-full bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-primary-active active:bg-primary-active transition-colors inline-flex items-center gap-2"
                 onClick={exportBackup}
               >
                 <IconDownload size={16} /> Export backup

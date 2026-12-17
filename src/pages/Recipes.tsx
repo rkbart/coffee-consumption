@@ -15,7 +15,7 @@ import {
   unitMoney,
   type RecipeCost,
 } from "../lib";
-import { IconEdit, IconPlus, IconTrash } from "../components/Icons";
+import { IconChevronDown, IconEdit, IconPlus, IconTrash } from "../components/Icons";
 
 interface IngredientDraftLine {
   ingredient_id: number | "";
@@ -29,7 +29,7 @@ interface PackagingDraftLine {
 
 const pct = (value: number) => fmt(value, value % 1 ? 1 : 0);
 
-const PRODUCTS_PER_PAGE = 6;
+const PRODUCTS_PER_PAGE = 12;
 
 const matchesQuery = (query: string, values: (string | number | null | undefined)[]) =>
   !query || values.some((value) => String(value ?? "").toLowerCase().includes(query));
@@ -142,7 +142,7 @@ export default function Recipes() {
         description="Cost each drink from the ingredients and bases in the costing library, then add the complete packaging set for its size."
         actions={
           <button
-            className="bg-ink text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-accent-dark transition-colors focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2"
+            className="bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-primary-active active:bg-primary-active transition-colors focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2"
             onClick={() => setEditing("new")}
           >
             <IconPlus size={17} className="mr-1.5" /> New beverage
@@ -214,7 +214,7 @@ export default function Recipes() {
               </button>
             ) : (
               <button
-                className="bg-ink text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-accent-dark transition-colors focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2"
+                className="bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-primary-active active:bg-primary-active transition-colors focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2"
                 onClick={() => setEditing("new")}
               >
                 <IconPlus size={17} className="mr-1.5" /> Add a beverage
@@ -224,18 +224,20 @@ export default function Recipes() {
         ) : (
           <>
             {Object.entries(productGroups).map(([category, items]) => (
-              <div key={category} className="mb-6">
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <h2 className="text-lg font-serif font-medium text-ink">{category}</h2>
-                  <span className="px-2 py-0.5 bg-surface-2 text-ink-soft rounded text-xs font-medium">
-                    {items.length}
+              <div key={category} className="mb-8">
+                <div className="mb-3 flex items-center gap-3">
+                  <span className={`h-6 w-1.5 rounded-sm ${groupTone(category, menuGroups).bar}`} aria-hidden="true" />
+                  <h2 className="text-xl font-serif text-ink">{category}</h2>
+                  <span className={`rounded-sm px-2 py-0.5 text-sm font-medium ${groupTone(category, menuGroups).chip}`}>
+                    {items.length} {items.length === 1 ? "drink" : "drinks"}
                   </span>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
                   {items.map((product) => (
                     <RecipeCard
                       key={product.id}
                       product={product}
+                      tone={groupTone(category, menuGroups)}
                       ingredients={ingredients}
                       packagingMaterials={packaging}
                       onEdit={() => setEditing(product)}
@@ -307,14 +309,33 @@ export default function Recipes() {
 
 /* ---------------------------------------------------------------- recipe card */
 
+// Matte tones for menu groups; class names are literal so Tailwind keeps them.
+const groupTones = [
+  { bar: "bg-accent", chip: "bg-accent-soft text-accent-dark" },
+  { bar: "bg-sand", chip: "bg-sand-soft text-sand" },
+  { bar: "bg-teal", chip: "bg-teal-soft text-teal" },
+  { bar: "bg-plum", chip: "bg-plum-soft text-plum" },
+  { bar: "bg-ochre", chip: "bg-ochre-soft text-ochre" },
+  { bar: "bg-green", chip: "bg-green-soft text-green" },
+];
+
+/** Colored by position among all menu groups (sorted), so filtering never changes a group's color. */
+function groupTone(category: string, allGroups: string[]) {
+  return groupTones[Math.max(0, allGroups.indexOf(category)) % groupTones.length];
+}
+
+type GroupTone = (typeof groupTones)[number];
+
 function RecipeCard({
   product,
+  tone,
   ingredients,
   packagingMaterials,
   onEdit,
   onDelete,
 }: {
   product: Product;
+  tone: GroupTone;
   ingredients: Ingredient[];
   packagingMaterials: PackagingMaterial[];
   onEdit: () => void;
@@ -323,194 +344,163 @@ function RecipeCard({
   const cost = recipeCost(product, ingredients, packagingMaterials);
   const fc = cost.actualFoodCostPct;
   const onTarget = fc !== null && fc <= cost.targetPct;
+  const [open, setOpen] = useState(false);
+  const bodyId = `recipe-${product.id}-details`;
 
   return (
-    <article className="bg-surface border border-line rounded-lg p-4 hover:border-line-strong transition-colors">
-      <div className="mb-3 flex min-w-0 items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs font-serif font-medium text-ink-soft uppercase tracking-wider">{product.category}</p>
-          <h3 className="text-lg font-serif font-medium text-ink">{product.name}</h3>
-          <span className="text-xs text-muted">
-            {product.size_label ? `${product.size_label} · ` : ""}
-            Yield {fmt(cost.yieldQty, cost.yieldQty % 1 ? 1 : 0)}
-          </span>
-        </div>
-        <div className="flex gap-1">
-          <button
-            type="button"
-            className="p-1.5 hover:bg-surface-2 rounded-sm text-muted hover:text-accent focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
-            aria-label={`Edit ${product.name}`}
-            onClick={onEdit}
-          >
-            <IconEdit size={16} />
-          </button>
-          <button
-            type="button"
-            className="p-1.5 hover:bg-red-soft rounded-sm text-muted hover:text-red focus:outline-none focus:ring-2 focus:ring-red focus:ring-offset-1"
-            aria-label={`Delete ${product.name}`}
-            onClick={onDelete}
-          >
-            <IconTrash size={16} />
-          </button>
-        </div>
-      </div>
-
-      <div className="mb-3 overflow-x-auto">
-        <table className="w-full min-w-[430px] border-collapse text-sm">
-          <thead>
-            <tr className="text-left">
-              <th className="pb-1 font-medium text-ink-soft text-[10px] uppercase tracking-wider">Ingredient</th>
-              <th className="pb-1 font-medium text-ink-soft text-[10px] uppercase tracking-wider text-right">Qty</th>
-              <th className="pb-1 font-medium text-ink-soft text-[10px] uppercase tracking-wider text-right">Unit</th>
-              <th className="pb-1 font-medium text-ink-soft text-[10px] uppercase tracking-wider text-right">Cost</th>
-            </tr>
-          </thead>
-          <tbody>
-            {cost.lines.length === 0 && (
-              <tr>
-                <td colSpan={4} className="pt-2 pb-2 text-muted text-sm">
-                  No ingredients on this recipe yet.
-                </td>
-              </tr>
-            )}
-            {cost.lines.map((line) => {
-              const ingredient = line.ingredient;
-              return (
-                <tr key={line.item.id} className="border-b border-line/50">
-                  <td className="pb-1">
-                    <span className="font-medium text-ink block">{line.item.ingredient_name}</span>
-                    <span className="text-xs text-muted block">
-                      {ingredient && ingredient.pack_price > 0
-                        ? `${money(ingredient.pack_price)} / ${fmt(ingredient.pack_size)} ${unitLabel(ingredient.unit)}${ingredient.waste_pct ? ` · ${pct(ingredient.waste_pct)}% waste` : ""}`
-                        : "No purchase price"}
-                    </span>
-                  </td>
-                  <td className="pb-1 text-right">
-                    {fmt(line.item.qty, line.item.qty % 1 ? 1 : 0)} <span className="text-xs text-muted"> {unitLabel(line.item.unit)}</span>
-                  </td>
-                  <td className="pb-1 text-right">
-                    {line.missingCost ? "—" : unitMoney(line.unitCost)}
-                  </td>
-                  <td className="pb-1 text-right font-medium text-accent-dark">
-                    {line.missingCost ? "—" : money(line.lineCost)}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="bg-surface-2 border border-line rounded-lg p-3 mb-3">
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-xs font-semibold text-ink-soft uppercase tracking-wider">Packaging</span>
-          <span className="text-xs font-medium text-accent-dark">{money(cost.packaging)}</span>
-        </div>
-        {cost.packagingLines.length === 0 ? (
-          <p className="text-xs text-muted">
-            No packaging set selected. Edit this drink to add its size's complete set.
-          </p>
-        ) : (
-          <div className="overflow-x-auto">
-          <table className="w-full min-w-[380px] border-collapse text-sm">
-            <thead>
-              <tr className="text-left">
-                <th className="pb-1 font-medium text-ink-soft text-[10px] uppercase tracking-wider">Packaging set</th>
-                <th className="pb-1 font-medium text-ink-soft text-[10px] uppercase tracking-wider">Included components</th>
-                <th className="pb-1 font-medium text-ink-soft text-[10px] uppercase tracking-wider text-right">Sets / drink</th>
-                <th className="pb-1 font-medium text-ink-soft text-[10px] uppercase tracking-wider text-right">Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {cost.packagingLines.map((line) => (
-                <tr key={line.line.id} className="border-b border-line/50">
-                  <td className="pb-1">
-                    <span className="font-medium text-ink block">{line.line.packaging_name}</span>
-                    {line.material?.description && <span className="text-xs text-muted">{line.material.description}</span>}
-                  </td>
-                  <td className="pb-1 text-xs text-muted">
-                    {line.components.map((component) => component.component.name).join(" · ") || "No components"}
-                  </td>
-                  <td className="pb-1 text-right">{fmt(line.line.qty, line.line.qty % 1 ? 1 : 0)}</td>
-                  <td className="pb-1 text-right font-medium text-accent-dark">
-                    {line.missingCost ? "—" : money(line.lineCost)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          </div>
-        )}
-      </div>
-
-      {cost.missingCosts.length > 0 && (
-        <p className="text-sm text-red mb-3">
-          Costing is incomplete for {cost.missingCosts.join(", ")}. Check the purchase
-          prices behind {cost.missingCosts.length === 1 ? "it" : "them"}.
-        </p>
-      )}
-
-      <div className="grid grid-cols-2 gap-2 mb-3">
-        <div className="flex items-center justify-between px-2 py-1.5 bg-accent-soft rounded-lg">
-          <span className="text-xs text-muted">Food cost</span>
-          <span className="text-xs font-medium text-accent-dark">{money(cost.foodCost)}</span>
-        </div>
-        <div className="flex items-center justify-between px-2 py-1.5 bg-accent-soft rounded-lg">
-          <span className="text-xs text-muted">Cost / portion</span>
-          <span className="text-xs font-medium text-accent-dark">{money(cost.portionCost)}</span>
-        </div>
-        <div className="flex items-center justify-between px-2 py-1.5 bg-accent-soft rounded-lg">
-          <span className="text-xs text-muted">Provision {pct(product.provision_pct)}%</span>
-          <span className="text-xs font-medium text-accent-dark">{money(cost.provision)}</span>
-        </div>
-        <div className="flex items-center justify-between px-2 py-1.5 bg-accent-soft rounded-lg">
-          <span className="text-xs text-muted">Packaging</span>
-          <span className="text-xs font-medium text-accent-dark">{money(cost.packaging)}</span>
-        </div>
-        <div className="flex items-center justify-between px-2 py-1.5 bg-surface border border-line rounded-lg">
-          <span className="text-xs text-muted">Standard cost</span>
-          <span className="text-xs font-bold text-ink">{money(cost.standardCost)}</span>
-        </div>
-        <div className="flex items-center justify-between px-2 py-1.5 bg-surface border border-line rounded-lg">
-          <span className="text-xs text-muted">Suggested price</span>
-          <span className="text-xs font-medium text-accent-dark block">
-            {money(cost.suggestedGross)}
-            <span className="text-[10px] text-muted">
-              {money(cost.suggestedNet)} before {pct(cost.vatPct)}% VAT
+    <article className="flex overflow-hidden rounded-lg border border-line bg-surface">
+      <span className={`w-2 shrink-0 ${tone.bar}`} aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        {/* The whole header toggles the details; actions live inside so a tap never edits by accident. */}
+        <button
+          type="button"
+          className={`flex w-full items-center gap-3 px-4 py-4 text-left sm:px-5 bg-surface-2`}
+          aria-expanded={open}
+          aria-controls={bodyId}
+          onClick={() => setOpen((value) => !value)}
+        >
+          <span className="min-w-0 flex-1">
+            <span className="block text-lg font-medium text-ink">
+              {product.name}
+              {product.size_label && <span className="ml-2 text-sm font-normal text-ink-soft">{product.size_label}</span>}
             </span>
+            <span className="block text-sm text-ink-soft">{product.category}</span>
           </span>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-        <div className="flex flex-col gap-0.5">
-          <span className="text-xs text-muted uppercase tracking-wider text-[10px]">Menu price</span>
-          <span className="text-sm font-bold text-ink">
-            {product.selling_price !== null ? money(product.selling_price) : "Not set"}
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          {fc !== null ? (
-            <>
-              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold ${
-                onTarget
-                  ? "bg-green-soft text-green"
-                  : "bg-red-soft text-red"
-              }`}>
-                <span className="w-1.5 h-1.5 rounded-full bg-current opacity-80" />
+          <span className="shrink-0 text-right">
+            <span className="block text-lg font-medium text-ink [font-variant-numeric:tabular-nums]">
+              {product.selling_price !== null ? money(product.selling_price) : "No price"}
+            </span>
+            {fc !== null && (
+              <span className={`mt-0.5 inline-block rounded-sm px-1.5 py-0.5 text-xs font-medium text-white ${onTarget ? "bg-green" : "bg-red"}`}>
                 {fmt(fc, 1)}% food cost
               </span>
-              <span className="text-xs text-muted">
-                {onTarget ? "On" : "Above"} {pct(cost.targetPct)}% target ·{" "}
-                {money(cost.margin ?? 0)} margin
-              </span>
-            </>
-          ) : (
-            <span className="text-xs text-muted">
-              Target {pct(cost.targetPct)}% · set a menu price to check it
-            </span>
-          )}
-        </div>
+            )}
+          </span>
+          <IconChevronDown size={20} className={`text-ink-soft transition-transform ${open ? "rotate-180" : ""}`} />
+        </button>
+
+        {open && (
+          <div id={bodyId} className="flex flex-col gap-5 p-4 sm:p-5">
+            <p className="text-sm text-ink-soft">
+              Makes {fmt(cost.yieldQty, cost.yieldQty % 1 ? 1 : 0)}.{" "}
+              {fc !== null
+                ? `${onTarget ? "Within" : "Above"} the ${pct(cost.targetPct)}% food cost target, ${money(cost.margin ?? 0)} margin per drink.`
+                : `Target ${pct(cost.targetPct)}% food cost. Set a menu price to check it.`}
+            </p>
+            <section>
+              <h4 className="mb-2 text-sm font-semibold text-ink-soft">Ingredients</h4>
+              {cost.lines.length === 0 ? (
+                <p className="text-sm text-muted">No ingredients on this recipe yet.</p>
+              ) : (
+                <ul className="m-0 list-none divide-y divide-line p-0">
+                  {cost.lines.map((line) => {
+                    const ingredient = line.ingredient;
+                    return (
+                      <li key={line.item.id} className="flex items-baseline justify-between gap-3 py-2">
+                        <div className="min-w-0">
+                          <p className="text-ink">
+                            {line.item.ingredient_name}{" "}
+                            <span className="text-ink-soft [font-variant-numeric:tabular-nums]">
+                              {fmt(line.item.qty, line.item.qty % 1 ? 1 : 0)} {unitLabel(line.item.unit)}
+                            </span>
+                          </p>
+                          <p className="text-sm text-muted">
+                            {ingredient && ingredient.pack_price > 0
+                              ? `${money(ingredient.pack_price)} per ${fmt(ingredient.pack_size)} ${unitLabel(ingredient.unit)}${ingredient.waste_pct ? `, ${pct(ingredient.waste_pct)}% waste` : ""}${line.missingCost ? "" : ` (${unitMoney(line.unitCost)} each)`}`
+                              : "No purchase price"}
+                          </p>
+                        </div>
+                        <span className="shrink-0 font-medium text-ink [font-variant-numeric:tabular-nums]">
+                          {line.missingCost ? "—" : money(line.lineCost)}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+
+            <section>
+              <h4 className="mb-2 text-sm font-semibold text-ink-soft">Packaging</h4>
+              {cost.packagingLines.length === 0 ? (
+                <p className="rounded-lg bg-surface-2 p-3 text-sm text-muted">
+                  No packaging set yet. Edit this drink to add one.
+                </p>
+              ) : (
+                <ul className="m-0 list-none divide-y divide-line p-0">
+                  {cost.packagingLines.map((line) => (
+                    <li key={line.line.id} className="flex items-baseline justify-between gap-3 py-2">
+                      <div className="min-w-0">
+                        <p className="text-ink">
+                          {line.line.packaging_name}{" "}
+                          <span className="text-ink-soft">× {fmt(line.line.qty, line.line.qty % 1 ? 1 : 0)}</span>
+                        </p>
+                        <p className="text-sm text-muted">
+                          {line.components.map((component) => component.component.name).join(", ") || "No components"}
+                        </p>
+                      </div>
+                      <span className="shrink-0 font-medium text-ink [font-variant-numeric:tabular-nums]">
+                        {line.missingCost ? "—" : money(line.lineCost)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section>
+              <h4 className="mb-2 text-sm font-semibold text-ink-soft">Cost per drink</h4>
+              <dl className="m-0 divide-y divide-line rounded-lg bg-surface-2 px-3 text-sm">
+                {[
+                  ["Food cost", money(cost.foodCost)],
+                  ["Cost per portion", money(cost.portionCost)],
+                  [`Provision ${pct(product.provision_pct)}%`, money(cost.provision)],
+                  ["Packaging", money(cost.packaging)],
+                ].map(([label, value]) => (
+                  <div key={label} className="flex items-baseline justify-between gap-3 py-1.5">
+                    <dt className="text-muted">{label}</dt>
+                    <dd className="m-0 shrink-0 text-ink [font-variant-numeric:tabular-nums]">{value}</dd>
+                  </div>
+                ))}
+                <div className="flex items-baseline justify-between gap-3 py-1.5">
+                  <dt className="font-semibold text-ink">Standard cost</dt>
+                  <dd className="m-0 shrink-0 font-semibold text-ink [font-variant-numeric:tabular-nums]">{money(cost.standardCost)}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-1.5">
+                  <dt className="text-muted">Suggested price</dt>
+                  <dd className="m-0 shrink-0 text-right text-accent-dark [font-variant-numeric:tabular-nums]">
+                    {money(cost.suggestedGross)}
+                    <span className="block text-xs text-muted">
+                      {money(cost.suggestedNet)} before {pct(cost.vatPct)}% VAT
+                    </span>
+                  </dd>
+                </div>
+              </dl>
+            </section>
+            {cost.missingCosts.length > 0 && (
+              <p className="rounded-lg bg-red-soft p-3 text-sm text-red">
+                Costing is incomplete for {cost.missingCosts.join(", ")}. Check the purchase
+                prices behind {cost.missingCosts.length === 1 ? "it" : "them"}.
+              </p>
+            )}
+            <div className="flex flex-wrap gap-3 border-t border-line pt-4">
+              <button
+                type="button"
+                className="rounded-lg border border-line-strong bg-surface px-4 py-2.5 font-medium text-ink hover:bg-surface-2"
+                onClick={onEdit}
+              >
+                <IconEdit size={18} /> Edit recipe
+              </button>
+              <button
+                type="button"
+                className="rounded-lg border border-line bg-surface px-4 py-2.5 font-medium text-red hover:bg-red-soft"
+                onClick={onDelete}
+              >
+                <IconTrash size={18} /> Delete
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </article>
   );
@@ -985,7 +975,7 @@ function BeverageModal({
           </button>
           <button
             type="submit"
-            className="bg-ink text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-accent-dark transition-colors focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2"
+            className="bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-primary-active active:bg-primary-active transition-colors focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2"
             disabled={saving}
           >
             {saving ? "Saving…" : isNew ? "Add beverage" : "Save changes"}
