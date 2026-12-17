@@ -22,6 +22,24 @@ export async function seed(): Promise<void> {
     // App.tsx's getCurrency() can insert the same row concurrently on first run.
     await db.insert(settings).values({ key: 'currency', value: DEFAULT_CURRENCY }).onConflictDoNothing();
   }
+
+  // First visit only: fill an empty shop with the sample café. The flag keeps a later
+  // "reset" from bringing the demo back.
+  // 'pending' means a tab closed mid-seed: the data is partial demo data, so redo it.
+  const [flag] = await db.select().from(settings).where(eq(settings.key, 'demo_seeded'));
+  if (flag?.value === '1') return;
+  const shopIsEmpty = (await db.select().from(ingredientsTable).limit(1)).length === 0;
+  if (flag?.value === 'pending' || shopIsEmpty) {
+    await setDemoFlag('pending');
+    await resetBusinessData();
+    await seedDemoData();
+  }
+  await setDemoFlag('1');
+}
+
+async function setDemoFlag(value: string) {
+  await db.insert(settings).values({ key: 'demo_seeded', value })
+    .onConflictDoUpdate({ target: settings.key, set: { value } });
 }
 
 /** Replace all business data with the sample café. Returns table counts. */

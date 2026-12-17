@@ -210,7 +210,8 @@ export async function importBackupCsv(csv: string): Promise<{ ok: boolean; count
   await resetBusinessData();
 
   for (const { values } of settingsRows) {
-    await db.insert(settingsTable).values({ key: values.key, value: values.value });
+    await db.insert(settingsTable).values({ key: values.key, value: values.value })
+      .onConflictDoUpdate({ target: settingsTable.key, set: { value: values.value } });
   }
 
   const ingredientIdByKey = new Map<string, number>();

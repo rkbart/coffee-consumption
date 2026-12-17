@@ -7,7 +7,6 @@ import {
   closingLines as closingLinesTable,
   closingSales as closingSalesTable,
 } from '../schema';
-import { eq } from 'drizzle-orm';
 import { round2 } from '../../lib';
 
 const costDefaults = {
@@ -23,18 +22,50 @@ const seedIngredients = [
   { name: 'Decaf Beans', unit: 'g', category: 'Coffee', pack_price: 1300, pack_size: 1000, waste_pct: 0, sort_order: 2 },
   { name: 'Whole Milk', unit: 'ml', category: 'Dairy', pack_price: 100, pack_size: 1000, waste_pct: 0, sort_order: 3 },
   { name: 'Oat Milk', unit: 'ml', category: 'Dairy', pack_price: 180, pack_size: 1000, waste_pct: 2, sort_order: 4 },
+  { name: 'Chocolate Sauce', unit: 'ml', category: 'Syrups & sauces', pack_price: 450, pack_size: 1000, waste_pct: 1, sort_order: 5 },
+  { name: 'Vanilla Syrup', unit: 'ml', category: 'Syrups & sauces', pack_price: 520, pack_size: 750, waste_pct: 0, sort_order: 6 },
+  { name: 'Caramel Syrup', unit: 'ml', category: 'Syrups & sauces', pack_price: 520, pack_size: 750, waste_pct: 0, sort_order: 7 },
+  { name: 'Matcha Powder', unit: 'g', category: 'Tea', pack_price: 650, pack_size: 100, waste_pct: 0, sort_order: 8 },
 ];
 
+// `daily` is the typical weekday count sold; the generator varies it per day.
 const seedProducts = [
-  { name: 'Cappuccino', category: 'Espresso', size_label: '8 oz', recipe: { 'Espresso Beans': 7, 'Whole Milk': 150 }, selling_price: 120 },
-  { name: 'Cappuccino', category: 'Espresso', size_label: '12 oz', recipe: { 'Espresso Beans': 9, 'Whole Milk': 210 }, selling_price: 155 },
-  { name: 'Flat White', category: 'Espresso', size_label: '6 oz', recipe: { 'Espresso Beans': 14, 'Whole Milk': 160 }, selling_price: 160 },
-  { name: 'Caffè Latte', category: 'Espresso', size_label: '12 oz', recipe: { 'Espresso Beans': 9, 'Whole Milk': 240 }, selling_price: 170 },
-  { name: 'Americano', category: 'Espresso', size_label: '8 oz', recipe: { 'Espresso Beans': 7 }, selling_price: 85 },
-  { name: 'Decaf Americano', category: 'Espresso', size_label: '8 oz', recipe: { 'Decaf Beans': 7 }, selling_price: 90 },
-  { name: 'Cortado', category: 'Espresso', size_label: '4 oz', recipe: { 'Espresso Beans': 14, 'Whole Milk': 90 }, selling_price: 130 },
-  { name: 'Oat Cappuccino', category: 'Espresso', size_label: '8 oz', recipe: { 'Espresso Beans': 7, 'Oat Milk': 150 }, selling_price: 175 },
+  { name: 'Cappuccino', category: 'Espresso', size_label: '8 oz', recipe: { 'Espresso Beans': 7, 'Whole Milk': 150 }, selling_price: 120, daily: 22 },
+  { name: 'Cappuccino', category: 'Espresso', size_label: '12 oz', recipe: { 'Espresso Beans': 9, 'Whole Milk': 210 }, selling_price: 155, daily: 14 },
+  { name: 'Flat White', category: 'Espresso', size_label: '6 oz', recipe: { 'Espresso Beans': 14, 'Whole Milk': 160 }, selling_price: 160, daily: 8 },
+  { name: 'Caffè Latte', category: 'Espresso', size_label: '12 oz', recipe: { 'Espresso Beans': 9, 'Whole Milk': 240 }, selling_price: 170, daily: 16 },
+  { name: 'Americano', category: 'Espresso', size_label: '8 oz', recipe: { 'Espresso Beans': 7 }, selling_price: 85, daily: 12 },
+  { name: 'Decaf Americano', category: 'Espresso', size_label: '8 oz', recipe: { 'Decaf Beans': 7 }, selling_price: 90, daily: 2 },
+  { name: 'Cortado', category: 'Espresso', size_label: '4 oz', recipe: { 'Espresso Beans': 14, 'Whole Milk': 90 }, selling_price: 130, daily: 5 },
+  { name: 'Oat Cappuccino', category: 'Espresso', size_label: '8 oz', recipe: { 'Espresso Beans': 7, 'Oat Milk': 150 }, selling_price: 175, daily: 7 },
+  { name: 'Mocha', category: 'Flavored', size_label: '12 oz', recipe: { 'Espresso Beans': 9, 'Whole Milk': 200, 'Chocolate Sauce': 30 }, selling_price: 185, daily: 9 },
+  { name: 'Vanilla Latte', category: 'Flavored', size_label: '12 oz', recipe: { 'Espresso Beans': 9, 'Whole Milk': 220, 'Vanilla Syrup': 20 }, selling_price: 180, daily: 10 },
+  { name: 'Caramel Macchiato', category: 'Flavored', size_label: '12 oz', recipe: { 'Espresso Beans': 9, 'Whole Milk': 220, 'Caramel Syrup': 20 }, selling_price: 185, daily: 11 },
+  { name: 'Iced Oat Latte', category: 'Flavored', size_label: '16 oz', recipe: { 'Espresso Beans': 14, 'Oat Milk': 250 }, selling_price: 195, daily: 6 },
+  { name: 'Matcha Latte', category: 'Non-coffee', size_label: '12 oz', recipe: { 'Matcha Powder': 4, 'Whole Milk': 240 }, selling_price: 175, daily: 6 },
+  { name: 'Hot Chocolate', category: 'Non-coffee', size_label: '8 oz', recipe: { 'Chocolate Sauce': 35, 'Whole Milk': 200 }, selling_price: 140, daily: 4 },
 ];
+
+const DEMO_DAYS = 14;
+const staff = ['Maya', 'Jun', 'Carla'];
+const dayNotes = [
+  'Steady day, no issues.',
+  'Busy lunch rush. Milk pitcher spilled once at noon.',
+  'Delivery arrived on time.',
+  'Two drinks remade after a wrong order.',
+  'Quiet afternoon. Cleaned the grinder.',
+  'Gave one free cappuccino to a regular.',
+  'Training a new barista on latte art, a bit more milk used.',
+];
+
+/** Small deterministic random generator so the demo looks the same every time. */
+function makeRandom(seedValue: number) {
+  let state = seedValue;
+  return () => {
+    state = (state * 48271) % 2147483647; // MINSTD: products stay below 2^53, so exact
+    return state / 2147483647;
+  };
+}
 
 function isoDate(date: Date) {
   return date.toISOString().slice(0, 10);
@@ -69,12 +100,12 @@ async function seedClosing(
     if (product) soldByProduct.set(product.id, (soldByProduct.get(product.id) || 0) + s.quantity);
   }
   const theoretical = new Map<number, number>(allIngredients.map((i) => [i.id, 0]));
+  const allRecipeRows = await db.select().from(recipeItemsTable);
   for (const product of allProducts) {
     const qty = soldByProduct.get(product.id) || 0;
     if (!qty) continue;
     const portions = product.yield_qty > 0 ? product.yield_qty : 1;
-    const recipeRows = await db.select().from(recipeItemsTable).where(eq(recipeItemsTable.product_id, product.id));
-    for (const line of recipeRows) {
+    for (const line of allRecipeRows.filter((r) => r.product_id === product.id)) {
       theoretical.set(line.ingredient_id, (theoretical.get(line.ingredient_id) || 0) + (line.qty / portions) * qty);
     }
   }
@@ -107,30 +138,27 @@ async function seedClosing(
     .returning();
   const closingId = closing.id;
 
-  for (const line of lines) {
-    await db.insert(closingLinesTable).values({ ...line, closing_id: closingId });
-  }
+  await db.insert(closingLinesTable).values(lines.map((line) => ({ ...line, closing_id: closingId })));
 
-  for (const s of sales) {
-    if (s.quantity <= 0) continue;
-    const product = allProducts.find((p) => p.name === s.productName && p.size_label === s.sizeLabel);
-    await db.insert(closingSalesTable).values({
+  const saleRows = sales
+    .filter((s) => s.quantity > 0)
+    .map((s) => ({
       closing_id: closingId,
-      product_id: product?.id ?? null,
+      product_id: allProducts.find((p) => p.name === s.productName && p.size_label === s.sizeLabel)?.id ?? null,
       product_name: s.productName,
       size_label: s.sizeLabel,
       quantity: s.quantity,
-    });
-  }
+    }));
+  if (saleRows.length) await db.insert(closingSalesTable).values(saleRows);
+
+  return new Map(lines.map((line) => [line.ingredient_name, line.closing]));
 }
 
 export async function seedDemoData() {
-  for (const i of seedIngredients) {
-    await db.insert(ingredientsTable).values(i);
-  }
+  await db.insert(ingredientsTable).values(seedIngredients);
 
   for (const p of seedProducts) {
-    const { recipe, ...rest } = p;
+    const { recipe, daily: _daily, ...rest } = p;
     const [product] = await db.insert(productsTable)
       .values({
         ...rest,
@@ -158,53 +186,41 @@ export async function seedDemoData() {
     }
   }
 
-  await seedClosing(
-    daysAgo(3), 'pm',
-    { 'Espresso Beans': { opening: 3500 }, 'Decaf Beans': { opening: 300 }, 'Whole Milk': { opening: 8000 }, 'Oat Milk': { opening: 3000 } },
-    [
-      { productName: 'Cappuccino', sizeLabel: '8 oz', quantity: 44 },
-      { productName: 'Cappuccino', sizeLabel: '12 oz', quantity: 26 },
-      { productName: 'Caffè Latte', sizeLabel: '12 oz', quantity: 31 },
-      { productName: 'Flat White', sizeLabel: '6 oz', quantity: 16 },
-      { productName: 'Americano', sizeLabel: '8 oz', quantity: 21 },
-      { productName: 'Oat Cappuccino', sizeLabel: '8 oz', quantity: 12 },
-    ],
-    { 'Espresso Beans': -6, 'Whole Milk': 40 },
-    'Steady weekday. Oat milk running low, add to Friday\'s order.',
-    'Maya',
-  );
+  const random = makeRandom(20261217);
+  const packSize = new Map(seedIngredients.map((i) => [i.name, i.pack_size]));
+  let stock = new Map<string, number>([
+    ['Espresso Beans', 4000], ['Decaf Beans', 500], ['Whole Milk', 30000], ['Oat Milk', 6000],
+    ['Chocolate Sauce', 1500], ['Vanilla Syrup', 1500], ['Caramel Syrup', 1500], ['Matcha Powder', 300],
+  ]);
 
-  await seedClosing(
-    daysAgo(2), 'pm',
-    { 'Espresso Beans': { opening: 2800, deliveries: 1000 }, 'Decaf Beans': { opening: 300 }, 'Whole Milk': { opening: 6000, deliveries: 6000 }, 'Oat Milk': { opening: 2000, deliveries: 6000 } },
-    [
-      { productName: 'Cappuccino', sizeLabel: '8 oz', quantity: 49 },
-      { productName: 'Cappuccino', sizeLabel: '12 oz', quantity: 29 },
-      { productName: 'Caffè Latte', sizeLabel: '12 oz', quantity: 34 },
-      { productName: 'Flat White', sizeLabel: '6 oz', quantity: 18 },
-      { productName: 'Americano', sizeLabel: '8 oz', quantity: 24 },
-      { productName: 'Cortado', sizeLabel: '4 oz', quantity: 11 },
-      { productName: 'Oat Cappuccino', sizeLabel: '8 oz', quantity: 17 },
-    ],
-    { 'Espresso Beans': 11, 'Whole Milk': -60, 'Oat Milk': 30 },
-    'Restocked oat milk and beans at open.',
-    'Maya',
-  );
+  for (let n = DEMO_DAYS; n >= 1; n--) {
+    const date = daysAgo(n);
+    const weekend = date.getDay() === 0 || date.getDay() === 6;
+    const sales = seedProducts.map((p) => ({
+      productName: p.name,
+      sizeLabel: p.size_label,
+      quantity: Math.max(0, Math.round(p.daily * (weekend ? 1.35 : 1) * (0.75 + random() * 0.5))),
+    }));
 
-  await seedClosing(
-    daysAgo(1), 'pm',
-    { 'Espresso Beans': { opening: 2900 }, 'Decaf Beans': { opening: 290 }, 'Whole Milk': { opening: 8000 }, 'Oat Milk': { opening: 4500 } },
-    [
-      { productName: 'Cappuccino', sizeLabel: '8 oz', quantity: 38 },
-      { productName: 'Cappuccino', sizeLabel: '12 oz', quantity: 21 },
-      { productName: 'Caffè Latte', sizeLabel: '12 oz', quantity: 27 },
-      { productName: 'Flat White', sizeLabel: '6 oz', quantity: 14 },
-      { productName: 'Americano', sizeLabel: '8 oz', quantity: 23 },
-      { productName: 'Oat Cappuccino', sizeLabel: '8 oz', quantity: 15 },
-      { productName: 'Decaf Americano', sizeLabel: '8 oz', quantity: 3 },
-    ],
-    { 'Espresso Beans': 7, 'Whole Milk': 150 },
-    'Variance looks like one cappuccino that never hit the till — two comps for the roaster visit.',
-    'Maya',
-  );
+    const usage = new Map<string, number>();
+    sales.forEach((sale, idx) => {
+      for (const [name, qty] of Object.entries(seedProducts[idx].recipe)) {
+        usage.set(name, (usage.get(name) || 0) + qty * sale.quantity);
+      }
+    });
+
+    // Restock in whole packs whenever today's opening would not cover ~1.5 days.
+    const openings: Record<string, { opening: number; deliveries: number }> = {};
+    const variances: Record<string, number> = {};
+    for (const [name, opening] of stock) {
+      const used = usage.get(name) || 0;
+      const pack = packSize.get(name) || 1;
+      const deliveries = opening < used * 1.5 ? Math.ceil((used * 2.5 - opening) / pack) * pack : 0;
+      openings[name] = { opening, deliveries };
+      // Mostly small losses (positive = more used than the recipes explain), sometimes a small gain.
+      variances[name] = Math.round(used * (random() * 0.04 - 0.01));
+    }
+
+    stock = await seedClosing(date, 'pm', openings, sales, variances, dayNotes[n % dayNotes.length], staff[n % staff.length]);
+  }
 }
