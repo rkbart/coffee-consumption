@@ -34,7 +34,6 @@ const COLUMNS = [
   'product_name',
   'size_label',
   'yield_qty',
-  'provision_pct',
   'target_food_cost_pct',
   'vat_pct',
   'selling_price',
@@ -143,7 +142,7 @@ export async function exportBackupCsv(): Promise<string> {
   for (const product of products) {
     lines.push(csvRow('product', {
       name: product.name, category: product.category, size_label: product.size_label,
-      yield_qty: product.yield_qty, provision_pct: product.provision_pct,
+      yield_qty: product.yield_qty,
       target_food_cost_pct: product.target_food_cost_pct, vat_pct: product.vat_pct,
       selling_price: product.selling_price, created_at: product.created_at,
     }));
@@ -276,7 +275,6 @@ export async function importBackupCsv(csv: string): Promise<{ ok: boolean; count
       size_label: values.size_label || '',
       yield_qty: number(values.yield_qty) || 1,
       packaging_cost: number(values.packaging_cost),
-      provision_pct: number(values.provision_pct) || 20,
       target_food_cost_pct: number(values.target_food_cost_pct) || 33,
       vat_pct: number(values.vat_pct) || 12,
       selling_price: values.selling_price ? number(values.selling_price) : null,

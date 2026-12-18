@@ -340,7 +340,6 @@ export interface RecipeCost {
   foodCost: number;
   yieldQty: number;
   portionCost: number;
-  provision: number;
   packaging: number;
   standardCost: number;
   targetPct: number;
@@ -427,8 +426,7 @@ export function recipeCost(
   );
   const yieldQty = product.yield_qty > 0 ? product.yield_qty : 1;
   const portionCost = round2(foodCost / yieldQty);
-  const provision = round2(portionCost * (product.provision_pct / 100));
-  const standardCost = round2(portionCost + provision + packaging);
+  const standardCost = round2(portionCost + packaging);
 
   const targetPct = product.target_food_cost_pct > 0 ? product.target_food_cost_pct : 33;
   const vatPct = product.vat_pct || 0;
@@ -448,7 +446,6 @@ export function recipeCost(
     foodCost,
     yieldQty,
     portionCost,
-    provision,
     packaging,
     standardCost,
     targetPct,

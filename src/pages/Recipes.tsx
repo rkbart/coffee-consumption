@@ -12,10 +12,9 @@ import {
   money,
   recipeCost,
   unitLabel,
-  unitMoney,
   type RecipeCost,
 } from "../lib";
-import { IconChevronDown, IconEdit, IconPlus, IconTrash } from "../components/Icons";
+import { IconChevronDown, IconClose, IconEdit, IconPlus, IconTrash } from "../components/Icons";
 
 interface IngredientDraftLine {
   ingredient_id: number | "";
@@ -30,6 +29,25 @@ interface PackagingDraftLine {
 const pct = (value: number) => fmt(value, value % 1 ? 1 : 0);
 
 const PRODUCTS_PER_PAGE = 12;
+
+type SortKey = "name" | "size" | "price" | "foodCost";
+type Sort = { key: SortKey; dir: "asc" | "desc" } | null;
+
+const SORT_OPTIONS: { value: string; label: string }[] = [
+  { value: "", label: "Menu group" },
+  { value: "name:asc", label: "Drink name, A to Z" },
+  { value: "name:desc", label: "Drink name, Z to A" },
+  { value: "size:asc", label: "Size, small to large" },
+  { value: "size:desc", label: "Size, large to small" },
+  { value: "price:asc", label: "Selling price, low to high" },
+  { value: "price:desc", label: "Selling price, high to low" },
+  { value: "foodCost:asc", label: "Food cost, low to high" },
+  { value: "foodCost:desc", label: "Food cost, high to low" },
+];
+
+// "8 oz" before "12 oz": compare the numbers inside labels as numbers.
+const compareText = (a: string, b: string) =>
+  a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
 
 const matchesQuery = (query: string, values: (string | number | null | undefined)[]) =>
   !query || values.some((value) => String(value ?? "").toLowerCase().includes(query));
@@ -46,6 +64,7 @@ export default function Recipes() {
   const [page, setPage] = useState(1);
   // Only one recipe is open at a time.
   const [openId, setOpenId] = useState<number | null>(null);
+  const [sort, setSort] = useState<Sort>(null);
 
   const [editing, setEditing] = useState<Product | "new" | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Product | null>(null);
@@ -104,20 +123,50 @@ export default function Recipes() {
     [products, packaging, query, menuGroup],
   );
 
+  // Sorted before paging so every page follows the same order. With no sort chosen,
+  // drinks stay grouped by menu group.
+  const sortedProducts = useMemo(() => {
+    const groupIndex = (product: Product) => menuGroups.indexOf(product.category);
+    if (!sort) return [...filteredProducts].sort((a, b) => groupIndex(a) - groupIndex(b));
+    const value = (product: Product): string | number | null => {
+      if (sort.key === "name") return product.name;
+      if (sort.key === "size") return product.size_label || null;
+      if (sort.key === "price") return product.selling_price;
+      return recipeCost(product, ingredients, packaging).actualFoodCostPct;
+    };
+    const keyed = filteredProducts.map((product) => ({ product, value: value(product) }));
+    keyed.sort((a, b) => {
+      // Drinks without a value (no price, no size) always go last.
+      if (a.value === null || b.value === null) {
+        if (a.value === b.value) return 0;
+        return a.value === null ? 1 : -1;
+      }
+      const order =
+        typeof a.value === "number" && typeof b.value === "number"
+          ? a.value - b.value
+          : compareText(String(a.value), String(b.value));
+      return (
+        (sort.dir === "asc" ? order : -order) ||
+        compareText(a.product.name, b.product.name) ||
+        compareText(a.product.size_label, b.product.size_label)
+      );
+    });
+    return keyed.map((row) => row.product);
+  }, [filteredProducts, sort, menuGroups, ingredients, packaging]);
+
+  const toggleSort = (key: SortKey) =>
+    setSort((current) => ({ key, dir: current?.key === key && current.dir === "asc" ? "desc" : "asc" }));
+
   useEffect(() => {
     setPage(1);
-  }, [query, menuGroup]);
+  }, [query, menuGroup, sort]);
 
   const pageCount = Math.max(1, Math.ceil(filteredProducts.length / PRODUCTS_PER_PAGE));
   const safePage = Math.min(page, pageCount);
-  const pagedProducts = filteredProducts.slice(
+  const pagedProducts = sortedProducts.slice(
     (safePage - 1) * PRODUCTS_PER_PAGE,
     safePage * PRODUCTS_PER_PAGE,
   );
-  const productGroups = pagedProducts.reduce<Record<string, Product[]>>((acc, product) => {
-    (acc[product.category] ||= []).push(product);
-    return acc;
-  }, {});
 
   const removeProduct = async (product: Product) => {
     try {
@@ -183,6 +232,24 @@ export default function Recipes() {
               ))}
             </select>
           </label>
+          {/* The table headers sort on wider screens; phones get this menu instead. */}
+          <label className="flex items-center gap-2 text-sm font-medium text-ink-soft md:hidden">
+            <span>Sort by</span>
+            <select
+              value={sort ? `${sort.key}:${sort.dir}` : ""}
+              onChange={(event) => {
+                const [key, dir] = event.target.value.split(":");
+                setSort(key ? { key: key as SortKey, dir: dir as "asc" | "desc" } : null);
+              }}
+              className="bg-surface border border-line rounded-lg px-2 py-1.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
+            >
+              {SORT_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
         <p className="min-w-0 text-sm leading-relaxed text-muted sm:col-span-2 lg:flex-1">
           {summary}
@@ -227,18 +294,29 @@ export default function Recipes() {
           <>
             <div className="overflow-hidden rounded-lg border border-line bg-surface">
               <div
-                className={`hidden gap-x-4 border-b border-line bg-surface-2 px-5 py-3 text-sm font-medium text-ink-soft md:grid ${ROW_COLUMNS}`}
-                aria-hidden="true"
+                className={`hidden items-center gap-x-4 border-b border-line bg-surface-2 px-5 py-1.5 text-sm font-medium text-ink-soft md:grid ${ROW_COLUMNS}`}
               >
-                <span>Drink</span>
-                <span>Size</span>
+                <SortHeader label="Drink" sortKey="name" sort={sort} onSort={toggleSort} />
+                <SortHeader label="Size" sortKey="size" sort={sort} onSort={toggleSort} />
                 <span>Menu group</span>
-                <span className="text-right">Selling price</span>
-                <span className="text-right">Food cost</span>
-                <span />
+                <SortHeader label="Selling price" sortKey="price" sort={sort} onSort={toggleSort} alignRight />
+                <SortHeader label="Food cost" sortKey="foodCost" sort={sort} onSort={toggleSort} alignRight />
+                {sort ? (
+                  <button
+                    type="button"
+                    className="flex h-9 w-full items-center justify-center rounded-md text-ink-soft hover:bg-surface hover:text-ink"
+                    aria-label="Clear sorting and group by menu group"
+                    title="Clear sorting"
+                    onClick={() => setSort(null)}
+                  >
+                    <IconClose size={14} />
+                  </button>
+                ) : (
+                  <span />
+                )}
               </div>
               <ul className="m-0 list-none divide-y divide-line p-0">
-                {Object.values(productGroups).flat().map((product) => (
+                {pagedProducts.map((product) => (
                   <RecipeRow
                     key={product.id}
                     product={product}
@@ -332,10 +410,41 @@ function groupTone(category: string, allGroups: string[]) {
 
 type GroupTone = (typeof groupTones)[number];
 
+function SortHeader({
+  label,
+  sortKey,
+  sort,
+  onSort,
+  alignRight,
+}: {
+  label: string;
+  sortKey: SortKey;
+  sort: Sort;
+  onSort: (key: SortKey) => void;
+  alignRight?: boolean;
+}) {
+  const active = sort?.key === sortKey ? sort.dir : null;
+  return (
+    <button
+      type="button"
+      className={`-mx-2 flex min-h-9 items-center gap-1 rounded-md px-2 hover:bg-surface hover:text-ink ${alignRight ? "justify-end" : ""} ${active ? "text-ink" : ""}`}
+      aria-label={`Sort by ${label.toLowerCase()}${active === "asc" ? ", now ascending" : active === "desc" ? ", now descending" : ""}`}
+      onClick={() => onSort(sortKey)}
+    >
+      {label}
+      <IconChevronDown
+        size={14}
+        aria-hidden="true"
+        className={`transition-transform ${active ? "" : "opacity-30"} ${active === "asc" ? "rotate-180" : ""}`}
+      />
+    </button>
+  );
+}
+
 // Shared by the header row and every recipe row so the columns line up.
 const ROW_COLUMNS = "md:grid-cols-[minmax(0,1fr)_6rem_9rem_8rem_6rem_1.25rem]";
 
-const foodCostLabel = (value: number | null) => (value === null ? "—" : `${fmt(value, 1)}%`);
+const foodCostLabel = (value: number | null) => (value === null ? "—" : `${value.toFixed(1)}%`);
 
 function RecipeRow({
   product,
@@ -404,7 +513,7 @@ function RecipeRow({
       >
         <div className="min-h-0 overflow-hidden">
           <div className="border-t border-line px-4 py-5 sm:px-5">
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               <section>
                 <h3 className="mb-2 text-sm font-medium text-ink-soft">Ingredients</h3>
                 {cost.lines.length === 0 ? (
@@ -412,7 +521,6 @@ function RecipeRow({
                 ) : (
                   <ul className="m-0 list-none divide-y divide-line p-0">
                     {cost.lines.map((line) => {
-                      const ingredient = line.ingredient;
                       return (
                         <li key={line.item.id} className="flex items-baseline justify-between gap-3 py-2">
                           <div className="min-w-0">
@@ -421,11 +529,6 @@ function RecipeRow({
                               <span className="text-ink-soft [font-variant-numeric:tabular-nums]">
                                 {fmt(line.item.qty, line.item.qty % 1 ? 1 : 0)} {unitLabel(line.item.unit)}
                               </span>
-                            </p>
-                            <p className="text-sm text-muted">
-                              {ingredient && ingredient.pack_price > 0
-                                ? `${money(ingredient.pack_price)} per ${fmt(ingredient.pack_size)} ${unitLabel(ingredient.unit)}${ingredient.waste_pct ? `, ${pct(ingredient.waste_pct)}% waste` : ""}${line.missingCost ? "" : ` (${unitMoney(line.unitCost)} each)`}`
-                                : "No purchase price"}
                             </p>
                           </div>
                           <span className="shrink-0 font-medium text-ink [font-variant-numeric:tabular-nums]">
@@ -439,36 +542,10 @@ function RecipeRow({
               </section>
 
               <section>
-                <h3 className="mb-2 text-sm font-medium text-ink-soft">Packaging</h3>
-                {cost.packagingLines.length === 0 ? (
-                  <p className="text-sm text-muted">No packaging set yet. Edit this drink to add one.</p>
-                ) : (
-                  <ul className="m-0 list-none divide-y divide-line p-0">
-                    {cost.packagingLines.map((line) => (
-                      <li key={line.line.id} className="flex items-baseline justify-between gap-3 py-2">
-                        <div className="min-w-0">
-                          <p className="text-ink">
-                            {line.line.packaging_name}{" "}
-                            <span className="text-ink-soft">× {fmt(line.line.qty, line.line.qty % 1 ? 1 : 0)}</span>
-                          </p>
-                          <p className="text-sm text-muted">
-                            {line.components.map((component) => component.component.name).join(", ") || "No components"}
-                          </p>
-                        </div>
-                        <span className="shrink-0 font-medium text-ink [font-variant-numeric:tabular-nums]">
-                          {line.missingCost ? "—" : money(line.lineCost)}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-
-              <section>
                 <h3 className="mb-2 text-sm font-medium text-ink-soft">
-                  Cost per drink{cost.yieldQty !== 1 ? ` (batch makes ${fmt(cost.yieldQty, cost.yieldQty % 1 ? 1 : 0)})` : ""}
+                  Cost summary{cost.yieldQty !== 1 ? ` (per serving; batch makes ${fmt(cost.yieldQty, cost.yieldQty % 1 ? 1 : 0)})` : ""}
                 </h3>
-                <CostList cost={cost} provisionPct={product.provision_pct} />
+                <CostList cost={cost} />
               </section>
             </div>
 
@@ -501,38 +578,23 @@ function RecipeRow({
   );
 }
 
-/** Cost breakdown shared by the recipe row and the form's live preview. */
-function CostList({ cost, provisionPct }: { cost: RecipeCost; provisionPct: number }) {
-  const rows: [string, string][] = [
-    ["Ingredients", money(cost.foodCost)],
-    ...(cost.yieldQty !== 1 ? ([["Per serving", money(cost.portionCost)]] as [string, string][]) : []),
-    [`Provision ${pct(provisionPct)}%`, money(cost.provision)],
-    ["Packaging", money(cost.packaging)],
-  ];
+/** Cost summary shared by the recipe row and the form's live preview. */
+function CostList({ cost }: { cost: RecipeCost }) {
+  const vat = cost.sellingPrice !== null && cost.netPrice !== null ? cost.sellingPrice - cost.netPrice : null;
+  const row = (label: string, value: string, strong = false, tone = "") => (
+    <div key={label} className={`flex items-baseline justify-between gap-3 py-2 ${tone}`}>
+      <dt className={strong ? `font-medium ${tone || "text-ink"}` : tone || "text-muted"}>{label}</dt>
+      <dd className={`m-0 shrink-0 [font-variant-numeric:tabular-nums] ${strong ? "font-medium" : ""} ${tone || "text-ink"}`}>{value}</dd>
+    </div>
+  );
   return (
     <dl className="m-0 divide-y divide-line rounded-lg bg-surface-2 px-3 text-sm">
-      {rows.map(([label, value]) => (
-        <div key={label} className="flex items-baseline justify-between gap-3 py-2">
-          <dt className="text-muted">{label}</dt>
-          <dd className="m-0 shrink-0 text-ink [font-variant-numeric:tabular-nums]">{value}</dd>
-        </div>
-      ))}
-      <div className="flex items-baseline justify-between gap-3 py-2">
-        <dt className="font-medium text-ink">Cost per drink</dt>
-        <dd className="m-0 shrink-0 font-medium text-ink [font-variant-numeric:tabular-nums]">{money(cost.standardCost)}</dd>
-      </div>
-      {cost.netPrice !== null && (
-        <>
-          <div className="flex items-baseline justify-between gap-3 py-2">
-            <dt className="text-muted">Price before {pct(cost.vatPct)}% VAT</dt>
-            <dd className="m-0 shrink-0 text-ink [font-variant-numeric:tabular-nums]">{money(cost.netPrice)}</dd>
-          </div>
-          <div className="flex items-baseline justify-between gap-3 py-2">
-            <dt className="text-muted">Margin per drink</dt>
-            <dd className="m-0 shrink-0 text-ink [font-variant-numeric:tabular-nums]">{money(cost.margin ?? 0)}</dd>
-          </div>
-        </>
-      )}
+      {row("Ingredients", money(cost.portionCost))}
+      {row("Packaging", money(cost.packaging))}
+      {row("Total cost", money(cost.standardCost), true)}
+      {vat !== null && row(`${pct(cost.vatPct)}% VAT`, money(vat))}
+      {row("Selling price", cost.sellingPrice !== null ? money(cost.sellingPrice) : "—", true, "text-red")}
+      {cost.margin !== null && row("Margin", money(cost.margin), true, "text-green")}
     </dl>
   );
 }
@@ -579,7 +641,6 @@ function BeverageModal({
   const [lines, setLines] = useState<IngredientDraftLine[]>([]);
   const [packLines, setPackLines] = useState<PackagingDraftLine[]>([]);
   const [yieldQty, setYieldQty] = useState("1");
-  const [provision, setProvision] = useState("20");
   const [vat, setVat] = useState("12");
   const [sellingPrice, setSellingPrice] = useState("");
   // What the person is typing into Food cost %; null shows the value worked out from the price.
@@ -610,7 +671,6 @@ function BeverageModal({
         : [],
     );
     setYieldQty(String(product?.yield_qty ?? 1));
-    setProvision(String(product?.provision_pct ?? 20));
     setVat(String(product?.vat_pct ?? 12));
     setSellingPrice(
       product?.selling_price !== null && product?.selling_price !== undefined
@@ -671,8 +731,7 @@ function BeverageModal({
     category,
     size_label: size,
     yield_qty: Number(yieldQty) || 1,
-    provision_pct: Number(provision) || 0,
-    target_food_cost_pct: product?.target_food_cost_pct ?? 33,
+        target_food_cost_pct: product?.target_food_cost_pct ?? 33,
     vat_pct: Number(vat) || 0,
     selling_price: price,
     recipe: draftRecipe,
@@ -742,8 +801,7 @@ function BeverageModal({
       recipe,
       packaging: packagingLines,
       yield_qty: Number(yieldQty) || 1,
-      provision_pct: Number(provision) || 0,
-      // The column keeps its old name; it now stores the food cost the price gives.
+            // The column keeps its old name; it now stores the food cost the price gives.
       target_food_cost_pct:
         derivedFoodCost !== null ? round1(derivedFoodCost) : product?.target_food_cost_pct ?? 33,
       vat_pct: Number(vat) || 0,
@@ -1012,7 +1070,7 @@ function BeverageModal({
                   className={`${fieldCls} disabled:bg-surface-2 disabled:text-muted`}
                 />
                 <span id="food-cost-help" className="mt-1.5 block text-sm text-muted">
-                  {preview.standardCost > 0 ? "Cost per drink ÷ price before VAT" : "Add ingredient costs first"}
+                  {preview.standardCost > 0 ? "Total cost ÷ price before VAT" : "Add ingredient costs first"}
                 </span>
               </label>
               <label className="block">
@@ -1031,18 +1089,6 @@ function BeverageModal({
                 />
               </label>
               <label className="block">
-                <span className={labelCls}>Provision %</span>
-                <input
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="0.1"
-                  value={provision}
-                  onChange={(e) => setProvision(e.target.value)}
-                  className={fieldCls}
-                />
-              </label>
-              <label className="block">
                 <span className={labelCls}>Servings per batch</span>
                 <input
                   type="number"
@@ -1055,8 +1101,8 @@ function BeverageModal({
               </label>
             </div>
             <div>
-              <p className={labelCls}>Cost sheet</p>
-              <CostList cost={preview} provisionPct={Number(provision) || 0} />
+              <p className={labelCls}>Cost summary</p>
+              <CostList cost={preview} />
               {preview.missingCosts.length > 0 && (
                 <p className="mt-3 text-sm text-red">
                   Costing is incomplete for {preview.missingCosts.join(", ")}.

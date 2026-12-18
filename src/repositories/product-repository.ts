@@ -15,7 +15,6 @@ export interface ProductInput {
   size_label: string;
   yield_qty: number;
   packaging_cost?: number;
-  provision_pct: number;
   target_food_cost_pct: number;
   vat_pct: number;
   selling_price: number | null;

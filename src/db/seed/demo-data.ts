@@ -11,7 +11,6 @@ import { round2 } from '../../lib';
 
 const costDefaults = {
   packaging_cost: 8,
-  provision_pct: 20,
   target_food_cost_pct: 33,
   vat_pct: 12,
   yield_qty: 1,
@@ -163,7 +162,6 @@ export async function seedDemoData() {
       .values({
         ...rest,
         packaging_cost: costDefaults.packaging_cost,
-        provision_pct: costDefaults.provision_pct,
         target_food_cost_pct: costDefaults.target_food_cost_pct,
         vat_pct: costDefaults.vat_pct,
         yield_qty: costDefaults.yield_qty,

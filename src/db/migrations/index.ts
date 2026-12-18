@@ -265,4 +265,9 @@ UPDATE closings SET shift = CASE shift WHEN 'am' THEN '12:00' WHEN 'mid' THEN '1
 WHERE shift NOT GLOB '[0-2][0-9]:[0-5][0-9]';
 `,
   },
+  {
+    // Provision % (a flat buffer on ingredient cost) was removed; waste % per ingredient covers loss.
+    id: '0004_drop_provision',
+    sql: `ALTER TABLE products DROP COLUMN provision_pct;`,
+  },
 ];

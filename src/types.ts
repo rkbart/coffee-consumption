@@ -61,7 +61,6 @@ export interface Product {
   size_label: string;
   /** Servings produced by one batch of the recipe. */
   yield_qty: number;
-  provision_pct: number;
   target_food_cost_pct: number;
   vat_pct: number;
   /** Menu price including VAT, or null if not set. */

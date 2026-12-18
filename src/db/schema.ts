@@ -57,7 +57,6 @@ export const products = sqliteTable('products', {
   size_label: text('size_label').notNull().default(''),
   yield_qty: real('yield_qty').notNull().default(1),
   packaging_cost: real('packaging_cost').notNull().default(0),
-  provision_pct: real('provision_pct').notNull().default(20),
   target_food_cost_pct: real('target_food_cost_pct').notNull().default(33),
   vat_pct: real('vat_pct').notNull().default(12),
   selling_price: real('selling_price'),
