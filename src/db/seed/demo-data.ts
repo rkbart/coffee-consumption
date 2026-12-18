@@ -194,32 +194,51 @@ export async function seedDemoData() {
   for (let n = DEMO_DAYS; n >= 1; n--) {
     const date = daysAgo(n);
     const weekend = date.getDay() === 0 || date.getDay() === 6;
-    const sales = seedProducts.map((p) => ({
-      productName: p.name,
-      sizeLabel: p.size_label,
-      quantity: Math.max(0, Math.round(p.daily * (weekend ? 1.35 : 1) * (0.75 + random() * 0.5))),
-    }));
+    const daySales = seedProducts.map((p) =>
+      Math.max(0, Math.round(p.daily * (weekend ? 1.35 : 1) * (0.75 + random() * 0.5))),
+    );
+    const eveningAt = `${20 + (n % 3)}:${['05', '30', '45'][n % 3]}`;
+    // Every other day has a mid-afternoon shift count as well as the evening one.
+    const shifts: [string, number][] = n % 2 === 0 ? [['14:00', 0.45], [eveningAt, 0.55]] : [[eveningAt, 1]];
+    let soldSoFar = daySales.map(() => 0);
 
-    const usage = new Map<string, number>();
-    sales.forEach((sale, idx) => {
-      for (const [name, qty] of Object.entries(seedProducts[idx].recipe)) {
-        usage.set(name, (usage.get(name) || 0) + qty * sale.quantity);
+    for (const [shiftIdx, [countedAt, share]] of shifts.entries()) {
+      const last = shiftIdx === shifts.length - 1;
+      const sales = seedProducts.map((p, idx) => ({
+        productName: p.name,
+        sizeLabel: p.size_label,
+        quantity: last ? daySales[idx] - soldSoFar[idx] : Math.round(daySales[idx] * share),
+      }));
+      soldSoFar = soldSoFar.map((q, idx) => q + sales[idx].quantity);
+
+      const usage = new Map<string, number>();
+      sales.forEach((sale, idx) => {
+        for (const [name, qty] of Object.entries(seedProducts[idx].recipe)) {
+          usage.set(name, (usage.get(name) || 0) + qty * sale.quantity);
+        }
+      });
+
+      // Restock in whole packs whenever today's opening would not cover ~1.5 days.
+      const openings: Record<string, { opening: number; deliveries: number }> = {};
+      const variances: Record<string, number> = {};
+      for (const [name, opening] of stock) {
+        const used = usage.get(name) || 0;
+        const pack = packSize.get(name) || 1;
+        const deliveries = opening < used * 1.5 ? Math.ceil((used * 2.5 - opening) / pack) * pack : 0;
+        openings[name] = { opening, deliveries };
+        // Mostly small losses (positive = more used than the recipes explain), sometimes a small gain.
+        variances[name] = Math.round(used * (random() * 0.04 - 0.01));
       }
-    });
 
-    // Restock in whole packs whenever today's opening would not cover ~1.5 days.
-    const openings: Record<string, { opening: number; deliveries: number }> = {};
-    const variances: Record<string, number> = {};
-    for (const [name, opening] of stock) {
-      const used = usage.get(name) || 0;
-      const pack = packSize.get(name) || 1;
-      const deliveries = opening < used * 1.5 ? Math.ceil((used * 2.5 - opening) / pack) * pack : 0;
-      openings[name] = { opening, deliveries };
-      // Mostly small losses (positive = more used than the recipes explain), sometimes a small gain.
-      variances[name] = Math.round(used * (random() * 0.04 - 0.01));
+      stock = await seedClosing(
+        date,
+        countedAt,
+        openings,
+        sales,
+        variances,
+        last ? dayNotes[n % dayNotes.length] : '',
+        staff[(n + shiftIdx) % staff.length],
+      );
     }
-
-    const countedAt = `${20 + (n % 3)}:${['05', '30', '45'][n % 3]}`;
-    stock = await seedClosing(date, countedAt, openings, sales, variances, dayNotes[n % dayNotes.length], staff[n % staff.length]);
   }
 }

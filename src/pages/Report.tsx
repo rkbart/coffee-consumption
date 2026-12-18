@@ -1,24 +1,50 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import PageHeader from "../components/PageHeader";
-import VariancePill from "../components/VariancePill";
+import CountsList from "../components/CountsList";
+import { ClearSort, SortHeader, compareText, nextSort, sortRows, type SortState } from "../components/SortableTable";
 import { api } from "../api";
-import type { EndingReport, ReportPeriod } from "../types";
+import type { EndingReport, ReportLine, ReportPeriod } from "../types";
 import {
   fmt,
-  formatDate,
+  fmtStockVariance,
   formatDateRange,
   reportRange,
-  formatTime,
-  todayISO,
+  shortOverCounts,
   unitLabel,
 } from "../lib";
-import {
-  IconInventory,
-  IconPrinter,
-  IconReport,
-  IconShare,
-} from "../components/Icons";
+import { IconChevronDown, IconInventory, IconPrinter, IconReport, IconShare } from "../components/Icons";
+
+const FIELD =
+  "min-h-11 rounded-lg border border-line bg-surface px-3 py-2 text-ink focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1";
+
+const SALES_PREVIEW = 8;
+
+type SalesKey = "name" | "size" | "cups";
+type StockKey = "name" | "opening" | "deliveries" | "waste" | "ending" | "actual" | "theoretical" | "variance";
+
+const STOCK_COLUMNS: { key: StockKey; label: string }[] = [
+  { key: "name", label: "Ingredient" },
+  { key: "opening", label: "Opening" },
+  { key: "deliveries", label: "Delivered" },
+  { key: "waste", label: "Waste" },
+  { key: "ending", label: "Ending" },
+  { key: "actual", label: "Actual use" },
+  { key: "theoretical", label: "Theoretical use" },
+  { key: "variance", label: "Variance" },
+];
+
+// Variance sorts as displayed: shortages (minus) first when ascending.
+const stockValue = (line: ReportLine, key: Exclude<StockKey, "name">) =>
+  ({
+    opening: line.opening,
+    deliveries: line.deliveries,
+    waste: line.waste,
+    ending: line.ending_stock,
+    actual: line.actual_usage,
+    theoretical: line.theoretical_usage,
+    variance: -line.variance,
+  })[key];
 
 const PERIODS: { id: ReportPeriod; label: string }[] = [
   { id: "today", label: "Today" },
@@ -49,8 +75,6 @@ const timestamp = (iso: string) =>
 
 export default function Report() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const monthRange = reportRange("month");
-  const today = todayISO();
 
   const initialPeriod = isReportPeriod(searchParams.get("period"))
     ? (searchParams.get("period") as ReportPeriod)
@@ -148,16 +172,30 @@ export default function Report() {
     }
   };
 
-  const sortedLines = useMemo(
-    () =>
-      [...(report?.lines ?? [])].sort(
-        (a, b) =>
-          b.flagged_closes - a.flagged_closes ||
-          Math.abs(b.variance_pct ?? 0) - Math.abs(a.variance_pct ?? 0) ||
-          a.name.localeCompare(b.name),
-      ),
-    [report],
-  );
+  const [stockSort, setStockSort] = useState<SortState<StockKey>>(null);
+  const [salesSort, setSalesSort] = useState<SortState<SalesKey>>(null);
+  const [showAllSales, setShowAllSales] = useState(false);
+
+  const stockLines = useMemo(() => {
+    const lines = report?.lines ?? [];
+    const byName = (a: ReportLine, b: ReportLine) => compareText(a.name, b.name);
+    // Unsorted: biggest shortages first, so problems are at the top.
+    if (!stockSort) return [...lines].sort((a, b) => b.variance - a.variance || byName(a, b));
+    return sortRows(lines, stockSort, (line, key) => (key === "name" ? line.name : stockValue(line, key)), byName);
+  }, [report, stockSort]);
+
+  const sortedSales = useMemo(() => {
+    const sales = report?.sales ?? [];
+    if (!salesSort) return sales;
+    return sortRows(
+      sales,
+      salesSort,
+      (sale, key) => (key === "name" ? sale.product_name : key === "size" ? sale.size_label || null : sale.quantity),
+      (a, b) => compareText(a.product_name, b.product_name),
+    );
+  }, [report, salesSort]);
+  const visibleSales = showAllSales ? sortedSales : sortedSales.slice(0, SALES_PREVIEW);
+  const totals = shortOverCounts(report?.lines ?? []);
 
   const empty = report && report.closing_count === 0;
 
@@ -182,7 +220,7 @@ export default function Report() {
         <PageHeader
           eyebrow="The ending report"
           title="Consumption &amp; variance"
-          description="One clean period report for the owner or manager: stock movement, what the recipes expected, what actually left the shelf, and every closing note."
+          description="Stock movement, drinks sold and every count saved in a period."
           actions={
             <>
               <button
@@ -207,57 +245,29 @@ export default function Report() {
         />
       </div>
 
-      <section className="bg-surface border border-line rounded-lg p-5 sm:p-6 print:hidden">
-        <p className="mb-3 text-sm font-medium text-ink-soft">Period</p>
-        <div className="flex gap-2 flex-wrap" role="group" aria-label="Report period">
-          {PERIODS.map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              className={`min-h-11 rounded-md border px-4 py-2 text-sm font-medium transition-colors ${
-                period === option.id
-                  ? "border-primary bg-primary text-white"
-                  : "border-line text-ink-soft hover:bg-surface-2"
-              }`}
-              onClick={() => applyPeriod(option.id)}
-              aria-pressed={period === option.id}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
-        <div className="mt-6 flex flex-wrap items-end gap-4">
-          <label className="flex flex-col gap-2">
-            <span className="text-sm font-medium text-ink-soft">From</span>
-            <input
-              type="date"
-              value={from}
-              onChange={(event) => setDate("from", event.target.value)}
-              className="bg-surface border border-line rounded-lg px-4 py-2.5 text-ink focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
-            />
-          </label>
-          <span className="hidden pb-3 text-muted sm:inline" aria-hidden="true">→</span>
-          <label className="flex flex-col gap-2">
-            <span className="text-sm font-medium text-ink-soft">To</span>
-            <input
-              type="date"
-              value={to}
-              onChange={(event) => setDate("to", event.target.value)}
-              className="bg-surface border border-line rounded-lg px-4 py-2.5 text-ink focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
-            />
-          </label>
-          <button
-            type="button"
-            className="min-h-11 px-4 py-2 text-sm font-medium bg-surface border border-line rounded-lg text-ink-soft hover:bg-surface-2 hover:text-ink transition-colors"
-            onClick={() => {
-              setFrom(monthRange.from);
-              setTo(today);
-              setPeriod("month");
-            }}
+      <section className="flex flex-wrap items-end gap-3 rounded-lg border border-line bg-surface px-4 py-3 print:hidden" aria-label="Report period">
+        <label className="flex flex-col gap-1">
+          <span className="text-sm font-medium text-ink-soft">Period</span>
+          <select
+            value={period}
+            onChange={(event) => applyPeriod(event.target.value as ReportPeriod)}
+            className={FIELD}
           >
-            Reset to month
-          </button>
-        </div>
+            {PERIODS.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-sm font-medium text-ink-soft">From</span>
+          <input type="date" value={from} onChange={(event) => setDate("from", event.target.value)} className={FIELD} />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-sm font-medium text-ink-soft">To</span>
+          <input type="date" value={to} onChange={(event) => setDate("to", event.target.value)} className={FIELD} />
+        </label>
       </section>
 
       {error && (
@@ -270,28 +280,21 @@ export default function Report() {
         <article className="bg-surface border border-line rounded-lg overflow-hidden" aria-busy={loading}>
           <header className="flex flex-col gap-3 border-b border-line px-5 py-5 sm:flex-row sm:items-start sm:justify-between sm:px-6 sm:py-6">
             <div className="min-w-0">
-              <p className="text-xs font-semibold uppercase tracking-wider text-ink-soft">Ending report</p>
-              <h2 className="text-lg font-serif font-medium text-ink">
+              <h2 className="text-lg font-medium text-ink">
                 {formatDateRange(report.from, report.to)}
               </h2>
               <p className="mt-0.5 text-sm text-muted">
                 {report.closing_count === 0
                   ? "No closings saved in this period."
-                  : `${report.closing_count} closing${report.closing_count === 1 ? "" : "s"} from ${formatDate(report.first_date ?? report.from)} to ${formatDate(report.last_date ?? report.to)}`}
-                {report.generated_at ? ` · generated ${timestamp(report.generated_at)}` : ""}
+                  : `${report.closing_count} count${report.closing_count === 1 ? "" : "s"} · ${fmt(report.total_cups)} cups sold`}
               </p>
             </div>
-            {report.flagged_lines > 0 ? (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-soft text-red text-xs font-medium">
-                <span className="w-1.5 h-1.5 rounded-full bg-current" />
-                {report.flagged_lines} flagged
-              </span>
-            ) : report.closing_count > 0 ? (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-green-soft text-green text-xs font-medium">
-                <span className="w-1.5 h-1.5 rounded-full bg-current" />
-                Balanced
-              </span>
-            ) : null}
+            {report.closing_count > 0 && (
+              <div className="flex flex-wrap gap-2 text-sm font-medium">
+                <span className="rounded-full bg-red-soft px-3 py-1 text-red">{totals.short_count} short</span>
+                <span className="rounded-full bg-green-soft px-3 py-1 text-green">{totals.over_count} over</span>
+              </div>
+            )}
           </header>
 
           {empty ? (
@@ -321,151 +324,46 @@ export default function Report() {
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-2 gap-x-4 gap-y-6 px-5 py-6 sm:grid-cols-4 sm:px-6">
-                <div className="flex flex-col gap-1">
-                  <span className="text-sm font-medium text-ink-soft">Counts</span>
-                  <strong className="text-3xl font-normal text-ink">{fmt(report.closing_count)}</strong>
-                  <span className="text-xs text-muted">counts reconciled</span>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <span className="text-sm font-medium text-ink-soft">Cups sold</span>
-                  <strong className="text-3xl font-normal text-ink">{fmt(report.total_cups)}</strong>
-                  <span className="text-xs text-muted">across the period</span>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <span className="text-sm font-medium text-ink-soft">Flagged entries</span>
-                  <strong className={`text-3xl font-normal ${report.flagged_lines ? "text-red" : "text-ink"}`}>
-                    {fmt(report.flagged_lines)}
-                  </strong>
-                  <span className="text-xs text-muted">{report.flagged_closes} closings affected</span>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <span className="text-sm font-medium text-ink-soft">Ingredients tracked</span>
-                  <strong className="text-3xl font-normal text-ink">{fmt(report.lines.length)}</strong>
-                  <span className="text-xs text-muted">stock lines in the report</span>
-                </div>
-              </div>
-
-              <section className="border-t border-line px-5 py-6 sm:px-6">
-                <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <h3 className="text-lg font-serif font-medium text-ink">Stock movement &amp; variance</h3>
-                    <p className="mt-0.5 text-xs text-muted">
-                      Opening is the first closing in the range; ending stock is the last.
-                      Deliveries, waste and usage are summed across every closing.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[760px] border-collapse text-sm">
-                    <thead>
-                      <tr className="text-left border-b border-line">
-                        <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider">Ingredient</th>
-                        <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Opening</th>
-                        <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Deliv.</th>
-                        <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Waste</th>
-                        <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Ending</th>
-                        <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Actual</th>
-                        <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Theory</th>
-                        <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Variance</th>
-                        <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Gap</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {sortedLines.map((line) => (
-                        <tr
-                          key={`${line.ingredient_id}-${line.name}-${line.unit}`}
-                          className={`border-b border-line/60 ${line.flagged_closes ? "bg-red-soft/30" : ""}`}
-                        >
-                          <td className="py-3">
-                            <strong className="text-ink">{line.name}</strong>
-                            <span className="ml-0.5 text-xs text-muted">
-                              {unitLabel(line.unit)} · {line.closing_count} count
-                              {line.closing_count === 1 ? "" : "s"}
-                            </span>
-                          </td>
-                          <td className="py-3 text-right [font-variant-numeric:tabular-nums]">{fmt(line.opening)}</td>
-                          <td className="py-3 text-right [font-variant-numeric:tabular-nums]">{fmt(line.deliveries)}</td>
-                          <td className="py-3 text-right [font-variant-numeric:tabular-nums]">{fmt(line.waste)}</td>
-                          <td className="py-3 text-right [font-variant-numeric:tabular-nums]">{fmt(line.ending_stock)}</td>
-                          <td className="py-3 text-right [font-variant-numeric:tabular-nums] font-medium text-ink">{fmt(line.actual_usage)}</td>
-                          <td className="py-3 text-right [font-variant-numeric:tabular-nums]">{fmt(line.theoretical_usage)}</td>
-                          <td className="py-3 text-right">
-                            <VariancePill
-                              variance={line.variance}
-                              theoretical={line.theoretical_usage}
-                              unit={line.unit}
-                            />
-                          </td>
-                          <td className="py-3 text-right [font-variant-numeric:tabular-nums]">
-                            <span
-                              className={
-                                (line.variance_pct ?? 0) > 0
-                                  ? "text-red"
-                                  : (line.variance_pct ?? 0) < 0
-                                    ? "text-green"
-                                    : "text-muted"
-                              }
-                            >
-                              {line.variance_pct === null
-                                ? "—"
-                                : `${line.variance_pct > 0 ? "+" : ""}${fmt(line.variance_pct, 1)}%`}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <p className="pt-4 text-xs text-muted">
-                  Actual usage = opening + deliveries − waste − ending stock. Variance =
-                  actual − theoretical. A positive gap is stock that left without a
-                  recorded sale; a negative gap is less used than the recipes expected.
+              <section className="px-5 py-6 sm:px-6">
+                <h3 className="mb-1 text-lg font-medium text-ink">Stock movement &amp; variance</h3>
+                <p className="mb-4 text-sm text-muted">
+                  Opening is from the first count in the period, ending from the last. A minus (red) means stock is short; a plus (green) means stock is over.
                 </p>
-              </section>
-
-              <section className="border-t border-line px-5 py-6 sm:px-6">
-                <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <h3 className="text-lg font-serif font-medium text-ink">Counts</h3>
-                    <p className="mt-0.5 text-xs text-muted">
-                      Every saved count in this period and who prepared it.
-                    </p>
-                  </div>
-                  <span className="inline-block px-2 py-0.5 rounded-full bg-line/50 text-xs text-ink-soft">
-                    {report.closings.length}
-                  </span>
-                </div>
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[480px] border-collapse text-sm">
+                  <table className="w-full min-w-[52rem] border-collapse text-sm">
                     <thead>
-                      <tr className="text-left border-b border-line">
-                        <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider">Date</th>
-                        <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider">Time</th>
-                        <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider">Prepared by</th>
-                        <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Variance</th>
+                      <tr className="whitespace-nowrap border-b border-line text-left text-ink-soft">
+                        {STOCK_COLUMNS.map((column, index) => (
+                          <th key={column.key} className={`pb-2 font-medium ${index ? "text-right" : ""}`}>
+                            <SortHeader label={column.label} sortKey={column.key} sort={stockSort} onSort={(key) => setStockSort(nextSort(stockSort, key))} alignRight={index > 0} />
+                          </th>
+                        ))}
+                        <th className="w-9 pb-2">
+                          <ClearSort active={Boolean(stockSort)} label="Clear stock sorting" onClear={() => setStockSort(null)} />
+                        </th>
                       </tr>
                     </thead>
-                    <tbody>
-                      {report.closings.map((closing) => (
-                        <tr key={closing.id} className="border-b border-line/50">
-                          <td className="py-3">{formatDate(closing.date)}</td>
-                          <td className="py-3">{formatTime(closing.counted_at)}</td>
+                    <tbody className="[font-variant-numeric:tabular-nums]">
+                      {stockLines.map((line) => (
+                        <tr key={`${line.ingredient_id}-${line.name}-${line.unit}`} className="border-b border-line/60">
                           <td className="py-3">
-                            {closing.prepared_by ? (
-                              <strong className="text-ink">{closing.prepared_by}</strong>
-                            ) : (
-                              <span className="text-muted">Not recorded</span>
-                            )}
+                            <span className="font-medium text-ink">{line.name}</span>{" "}
+                            <span className="text-muted">{unitLabel(line.unit)}</span>
                           </td>
-                          <td className="py-3 text-right">
-                            {closing.flagged_count > 0 ? (
-                              <span className="text-red">{closing.flagged_count} flagged</span>
-                            ) : (
-                              <span className="text-muted">Balanced</span>
-                            )}
+                          <td className="py-3 text-right">{fmt(line.opening)}</td>
+                          <td className="py-3 text-right">{fmt(line.deliveries)}</td>
+                          <td className="py-3 text-right">{fmt(line.waste)}</td>
+                          <td className="py-3 text-right">{fmt(line.ending_stock)}</td>
+                          <td className="py-3 text-right font-medium text-ink">{fmt(line.actual_usage)}</td>
+                          <td className="py-3 text-right">{fmt(line.theoretical_usage)}</td>
+                          <td
+                            className={`py-3 text-right font-semibold ${
+                              line.variance > 0 ? "text-red" : line.variance < 0 ? "text-green" : "text-muted"
+                            }`}
+                          >
+                            {fmtStockVariance(line.variance)} {unitLabel(line.unit)}
                           </td>
+                          <td />
                         </tr>
                       ))}
                     </tbody>
@@ -473,88 +371,59 @@ export default function Report() {
                 </div>
               </section>
 
-              <div className="grid grid-cols-1 gap-x-10 border-t border-line px-5 py-6 sm:px-6 lg:grid-cols-2">
-                <section className="py-2">
-                  <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <h3 className="text-lg font-serif font-medium text-ink">Drinks sold</h3>
-                      <p className="mt-0.5 text-xs text-muted">
-                        POS and manual cups across the period.
-                      </p>
-                    </div>
-                    <span className="inline-block px-2 py-0.5 rounded-full bg-line/50 text-xs text-ink-soft">
-                      {fmt(report.total_cups)} cups
-                    </span>
-                  </div>
-                  {report.sales.length === 0 ? (
-                    <p className="pt-2 pb-6 text-xs text-muted">
-                      No drinks were recorded in this range.
-                    </p>
-                  ) : (
+              <section className="border-t border-line px-5 py-6 sm:px-6">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-lg font-medium text-ink">Drinks sold</h3>
+                  <span className="rounded-full bg-surface-2 px-3 py-1 text-sm font-medium text-ink">{fmt(report.total_cups)} cups</span>
+                </div>
+                {report.sales.length === 0 ? (
+                  <p className="text-sm text-muted">No drinks were recorded in this period.</p>
+                ) : (
+                  <>
                     <table className="w-full border-collapse text-sm">
                       <thead>
-                        <tr className="text-left border-b border-line">
-                          <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider">Beverage</th>
-                          <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider">Size</th>
-                          <th className="pb-3 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Cups</th>
+                        <tr className="whitespace-nowrap border-b border-line text-left text-ink-soft">
+                          <th className="pb-2 font-medium">
+                            <SortHeader label="Drink" sortKey="name" sort={salesSort} onSort={(key) => setSalesSort(nextSort(salesSort, key))} />
+                          </th>
+                          <th className="pb-2 font-medium">
+                            <SortHeader label="Size" sortKey="size" sort={salesSort} onSort={(key) => setSalesSort(nextSort(salesSort, key))} />
+                          </th>
+                          <th className="pb-2 text-right font-medium">
+                            <SortHeader label="Cups" sortKey="cups" sort={salesSort} onSort={(key) => setSalesSort(nextSort(salesSort, key))} alignRight />
+                          </th>
                         </tr>
                       </thead>
                       <tbody>
-                        {report.sales.map((sale) => (
-                          <tr key={`${sale.product_name}-${sale.size_label}`} className="border-b border-line/50">
-                            <td className="py-3">{sale.product_name}</td>
-                            <td className="py-3">{sale.size_label || "—"}</td>
-                            <td className="py-3 text-right [font-variant-numeric:tabular-nums] font-medium text-ink">{fmt(sale.quantity)}</td>
+                        {visibleSales.map((sale) => (
+                          <tr key={`${sale.product_name}-${sale.size_label}`} className="border-b border-line/60">
+                            <td className="py-3 text-ink">{sale.product_name}</td>
+                            <td className="py-3 text-muted">{sale.size_label || "—"}</td>
+                            <td className="py-3 text-right font-medium text-ink [font-variant-numeric:tabular-nums]">{fmt(sale.quantity)}</td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
-                  )}
-                </section>
+                    {sortedSales.length > SALES_PREVIEW && (
+                      <button
+                        type="button"
+                        className="mx-auto mt-3 flex min-h-11 items-center gap-2 rounded-lg px-4 py-2 font-medium text-ink hover:bg-surface-2 print:hidden"
+                        aria-expanded={showAllSales}
+                        onClick={() => setShowAllSales((open) => !open)}
+                      >
+                        {showAllSales ? "See less" : `See all ${sortedSales.length} drinks`}
+                        <IconChevronDown size={18} className={`transition-transform ${showAllSales ? "rotate-180" : ""}`} />
+                      </button>
+                    )}
+                  </>
+                )}
+              </section>
 
-                <section className="py-2">
-                  <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <h3 className="text-lg font-serif font-medium text-ink">Count notes</h3>
-                      <p className="mt-0.5 text-xs text-muted">
-                        What the team recorded at closing.
-                      </p>
-                    </div>
-                    <span className="inline-block px-2 py-0.5 rounded-full bg-line/50 text-xs text-ink-soft">
-                      {report.notes.length}
-                    </span>
-                  </div>
-                  {report.notes.length === 0 ? (
-                    <p className="pt-2 pb-6 text-xs text-muted">
-                      No notes were left in this range.
-                    </p>
-                  ) : (
-                    <ul className="m-0 list-none space-y-4 p-0">
-                      {report.notes.map((note) => (
-                        <li key={`${note.date}-${note.counted_at}`}>
-                          <strong className="text-ink">
-                            {formatDate(note.date)}, {formatTime(note.counted_at)}
-                          </strong>
-                          {note.prepared_by && (
-                            <span className="block text-xs text-muted mt-0.5">
-                              Prepared by {note.prepared_by}
-                            </span>
-                          )}
-                          <span className="mt-1 block text-sm text-ink-soft">{note.notes}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
-              </div>
-
-              <footer className="flex flex-col gap-2 border-t border-line px-5 py-4 text-xs text-muted sm:flex-row sm:justify-between sm:px-6">
-                <span>
-                  {report.closing_count} count{report.closing_count === 1 ? "" : "s"} ·
-                  saved snapshots only
-                </span>
-                <span className="print:block hidden">Brew Ledger · ending report</span>
-              </footer>
+              <section className="border-t border-line px-5 py-6 sm:px-6">
+                <h3 className="mb-1 text-lg font-medium text-ink">Counts</h3>
+                <p className="mb-4 text-sm text-muted">Every count saved in this period. Open one to see or change it.</p>
+                <CountsList rows={report.closings} />
+              </section>
             </>
           )}
         </article>

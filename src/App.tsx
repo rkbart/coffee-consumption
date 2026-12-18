@@ -179,7 +179,8 @@ export default function App({ dbReady }: { dbReady: Promise<void> }) {
           </button>
         </header>
 
-        <main id="app-main" className="app-main min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-bg">
+        {/* Stable gutter: the scrollbar appearing (e.g. opening a row) must not change the content width. */}
+        <main id="app-main" className="app-main min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-bg [scrollbar-gutter:stable]">
           <div className="min-h-full p-4 sm:p-6 lg:p-8 print:p-0">
             {dbError ? (
               <div className="rounded-lg border border-red bg-red-soft p-4 sm:p-6">

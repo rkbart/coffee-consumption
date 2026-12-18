@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { IconArrowLeft, IconArrowRight } from "./Icons";
 
 interface PaginationProps {
@@ -36,7 +37,21 @@ export default function Pagination({
   onPageChange,
   label,
 }: PaginationProps) {
+  // The clicked number lights up first; the page itself changes a beat later.
+  const [pending, setPending] = useState<number | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => setPending(null), [page]);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
   if (pageCount <= 1) return null;
+
+  const current = pending ?? page;
+  const goTo = (target: number) => {
+    if (target === current) return;
+    setPending(target);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => onPageChange(target), 120);
+  };
 
   const start = (page - 1) * pageSize + 1;
   const end = Math.min(total, page * pageSize);
@@ -50,24 +65,24 @@ export default function Pagination({
         <button
           type="button"
           className="flex h-11 min-w-11 items-center justify-center rounded-lg border border-line bg-surface px-2.5 text-ink hover:bg-surface-2 focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-50 disabled:pointer-events-none"
-          onClick={() => onPageChange(page - 1)}
-          disabled={page === 1}
+          onClick={() => goTo(current - 1)}
+          disabled={current === 1}
           aria-label="Previous page"
         >
           <IconArrowLeft size={14} />
         </button>
-        {pageTokens(page, pageCount).map((token) =>
+        {pageTokens(current, pageCount).map((token) =>
           typeof token === "number" ? (
             <button
               type="button"
               key={token}
-              className={`flex h-11 min-w-11 items-center justify-center rounded-lg text-sm font-medium transition-colors ${
-                token === page
+              className={`flex h-11 min-w-11 items-center justify-center rounded-lg text-sm font-medium ${
+                token === current
                   ? "bg-primary text-white"
                   : "bg-surface text-ink hover:bg-surface-2 border border-line"
               }`}
-              onClick={() => onPageChange(token)}
-              aria-current={token === page ? "page" : undefined}
+              onClick={() => goTo(token)}
+              aria-current={token === current ? "page" : undefined}
               aria-label={`Page ${token}`}
             >
               {token}
@@ -81,8 +96,8 @@ export default function Pagination({
         <button
           type="button"
           className="flex h-11 min-w-11 items-center justify-center rounded-lg border border-line bg-surface px-2.5 text-ink hover:bg-surface-2 focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-50 disabled:pointer-events-none"
-          onClick={() => onPageChange(page + 1)}
-          disabled={page === pageCount}
+          onClick={() => goTo(current + 1)}
+          disabled={current === pageCount}
           aria-label="Next page"
         >
           <IconArrowRight size={14} />

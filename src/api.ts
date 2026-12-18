@@ -38,7 +38,7 @@ import type {
   SaleEntry,
   ShopSettings,
 } from './types';
-import { isFlagged, round2 } from './lib';
+import { isFlagged, round2, shortOverCounts } from './lib';
 
 export interface IngredientInput {
   name: string;
@@ -147,7 +147,7 @@ export const api = {
       closing: closing ?? null,
       carried_from: previous?.date ?? null,
       carried_from_time: previous?.counted_at ?? null,
-      saved: closingsForDate.map((c) => ({ id: c.id, counted_at: c.counted_at, prepared_by: c.prepared_by })),
+      saved: (await closingRepository.listClosings()).filter((c) => c.date === date),
       counts,
       sales,
     };
@@ -299,6 +299,7 @@ export const api = {
         prepared_by: detail.prepared_by,
         notes: detail.notes,
         flagged_count: detail.lines.filter(isFlagged).length,
+        ...shortOverCounts(detail.lines),
       })),
     };
   },

@@ -7,7 +7,7 @@ import {
   ingredients as ingredientsTable,
 } from '../db/schema';
 import { productRepository } from './product-repository';
-import { computeUsage, isFlagged } from '../lib';
+import { computeUsage, isFlagged, round2, shortOverCounts } from '../lib';
 import type {
   ClosingDetail,
   ClosingSummary,
@@ -88,6 +88,7 @@ export const closingRepository = {
           created_at: c.created_at,
           ingredient_count: closingLines.length,
           flagged_count: closingLines.filter(isFlagged).length,
+          ...shortOverCounts(closingLines),
         };
       })
       .sort(newestFirst);
@@ -123,7 +124,7 @@ export const closingRepository = {
       .where(and(eq(closingsTable.date, date), eq(closingsTable.counted_at, counted_at)));
     if (clash.some((c) => c.id !== id)) {
       throw new Error(
-        'Another count is already saved at this time on this day. Open it from the list at the top to change it, or pick a different time.',
+        'Another count is already saved at this time on this day. Open it from the saved counts list at the bottom to change it, or pick a different time.',
       );
     }
 
@@ -140,6 +141,7 @@ export const closingRepository = {
     });
 
     let closingId: number;
+    let previousClosing = new Map<number | null, number>();
     if (id) {
       const updated = await db
         .update(closingsTable)
@@ -148,6 +150,12 @@ export const closingRepository = {
         .returning();
       if (updated.length === 0) throw new Error('This count no longer exists. Reload the page and try again.');
       closingId = id;
+      previousClosing = new Map(
+        (await db.select().from(closingLinesTable).where(eq(closingLinesTable.closing_id, id))).map((l) => [
+          l.ingredient_id,
+          l.closing,
+        ]),
+      );
       await db.delete(closingLinesTable).where(eq(closingLinesTable.closing_id, id));
       await db.delete(closingSalesTable).where(eq(closingSalesTable.closing_id, id));
     } else {
@@ -196,7 +204,38 @@ export const closingRepository = {
       }
     }
 
+    if (id) await this.carryForward(closingId, date, counted_at, previousClosing, lines);
     return this.getClosingDetail(closingId);
+  },
+
+  /**
+   * After a count is edited, the next count's opening follows its new closing, so shift
+   * counts on the same day stay linked. Only openings still equal to the old closing move:
+   * an opening someone typed by hand is left alone.
+   */
+  async carryForward(
+    id: number,
+    date: string,
+    countedAt: string,
+    oldClosing: Map<number | null, number>,
+    lines: { ingredient_id: number; closing: number }[],
+  ) {
+    const next = (await db.select().from(closingsTable))
+      .filter((c) => c.id !== id && (c.date > date || (c.date === date && c.counted_at > countedAt)))
+      .sort((a, b) => -newestFirst(a, b))[0];
+    if (!next) return;
+    const newClosing = new Map(lines.map((l) => [l.ingredient_id, l.closing]));
+    const nextLines = await db.select().from(closingLinesTable).where(eq(closingLinesTable.closing_id, next.id));
+    for (const line of nextLines) {
+      const before = oldClosing.get(line.ingredient_id);
+      const after = newClosing.get(line.ingredient_id);
+      if (before === undefined || after === undefined || before === after || line.opening !== before) continue;
+      const actual = round2(after + line.deliveries - line.waste - line.closing);
+      await db
+        .update(closingLinesTable)
+        .set({ opening: after, actual_usage: actual, variance: round2(actual - line.theoretical_usage) })
+        .where(eq(closingLinesTable.id, line.id));
+    }
   },
 
   async deleteClosing(id: number) {

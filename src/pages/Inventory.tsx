@@ -1,34 +1,27 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import PageHeader from "../components/PageHeader";
+import CountsList from "../components/CountsList";
 import Pagination from "../components/Pagination";
 import SearchField from "../components/SearchField";
-import VariancePill from "../components/VariancePill";
 import { useDebouncedValue } from "../hooks";
 import { api } from "../api";
-import type { DaySavedCount, Ingredient, Product, Unit } from "../types";
+import type { DaySavedCount, Ingredient, Product } from "../types";
 import {
   fmt,
-  fmtSigned,
   formatDate,
+  fmtStockVariance,
   formatTime,
-  isFlagged,
   isTime,
   liveLines,
+  type LiveLine,
   nowTime,
   shiftDate,
   todayISO,
   unitLabel,
   varianceStatus,
 } from "../lib";
-import {
-  IconArrowLeft,
-  IconArrowRight,
-  IconCheck,
-  IconCoffee,
-  IconMilk,
-  IconSpark,
-} from "../components/Icons";
+import { IconArrowLeft, IconArrowRight, IconCheck, IconSpark } from "../components/Icons";
 
 type CountDraft = {
   opening: string;
@@ -47,7 +40,42 @@ const emptyDraft = (): CountDraft => ({
 const isISODate = (value: string | null): value is string =>
   Boolean(value && /^\d{4}-\d{2}-\d{2}$/.test(value));
 
-const DRINKS_PER_PAGE = 10;
+const DRINKS_PER_PAGE = 12;
+
+const COUNT_FIELDS = [
+  { key: "opening", label: "Opening" },
+  { key: "deliveries", label: "Delivered" },
+  { key: "waste", label: "Waste" },
+  { key: "closing", label: "Closing" },
+] as const;
+
+const ITEMS_PER_PAGE = 10;
+
+// Shared by the count sheet header and rows. Narrow screens scroll the sheet sideways.
+const SHEET_COLUMNS = "grid grid-cols-[minmax(9rem,1fr)_repeat(4,5rem)_repeat(3,7.5rem)] items-center gap-3";
+
+/** Shortage (more used than the drinks sold explain) is negative and red; overage is positive and green. */
+function VarianceValue({ line, unit, counted }: { line: LiveLine; unit: string; counted: boolean }) {
+  if (!counted) return <span className="text-muted" title="Enter the closing count">—</span>;
+  const status = varianceStatus(line);
+  const tone = status === "over" ? "text-red" : status === "under" ? "text-green" : "text-muted";
+  return (
+    <span className={`font-semibold ${tone}`}>
+      {fmtStockVariance(line.variance)} {unit}
+    </span>
+  );
+}
+
+function BalanceBadge({ short, over, counted }: { short: number; over: number; counted: number }) {
+  if (!counted) {
+    return <span className="rounded-full bg-surface-2 px-3 py-1 text-sm font-medium text-ink-soft">Not counted yet</span>;
+  }
+  if (!short && !over) {
+    return <span className="rounded-full bg-green-soft px-3 py-1 text-sm font-medium text-green">In balance</span>;
+  }
+  const parts = [short && `${short} short`, over && `${over} over`].filter(Boolean);
+  return <span className="rounded-full bg-red-soft px-3 py-1 text-sm font-medium text-red">{parts.join(", ")}</span>;
+}
 
 const matchesQuery = (query: string, values: (string | number | null | undefined)[]) =>
   !query || values.some((value) => String(value ?? "").toLowerCase().includes(query));
@@ -57,8 +85,10 @@ export default function Inventory() {
   const [date, setDate] = useState(() =>
     isISODate(searchParams.get("date")) ? (searchParams.get("date") as string) : todayISO(),
   );
-  // The saved count being changed, or null for a new count.
-  const [openId, setOpenId] = useState<number | null>(() => Number(searchParams.get("id")) || null);
+  // The saved count being changed; "new" for a blank count; null opens the day's latest count.
+  const [openId, setOpenId] = useState<number | "new" | null>(() =>
+    searchParams.get("id") === "new" ? "new" : Number(searchParams.get("id")) || null,
+  );
   const [countedAt, setCountedAt] = useState(nowTime);
   const [preparedBy, setPreparedBy] = useState("");
   const [nameMissing, setNameMissing] = useState(false);
@@ -69,6 +99,9 @@ export default function Inventory() {
   const [saleSearch, setSaleSearch] = useState("");
   const debouncedSaleSearch = useDebouncedValue(saleSearch, 250);
   const [salePage, setSalePage] = useState(1);
+  const [sheetSearch, setSheetSearch] = useState("");
+  const debouncedSheetSearch = useDebouncedValue(sheetSearch, 250);
+  const [sheetPage, setSheetPage] = useState(1);
   const [ingredients, setIngredients] = useState<Ingredient[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [drafts, setDrafts] = useState<Record<number, CountDraft>>({});
@@ -80,6 +113,7 @@ export default function Inventory() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [saveError, setSaveError] = useState("");
   const [toast, setToast] = useState("");
 
   useEffect(() => {
@@ -92,7 +126,7 @@ export default function Inventory() {
   };
 
   const startNewCount = () => {
-    setOpenId(null);
+    setOpenId("new");
     setCountedAt(nowTime());
     setPreparedBy("");
     setNameMissing(false);
@@ -101,9 +135,15 @@ export default function Inventory() {
   useEffect(() => {
     let ignore = false;
     setLoading(true);
-    Promise.all([api.ingredients(), api.products(), api.day(date, { id: openId, countedAt })])
+    Promise.all([api.ingredients(), api.products(), api.day(date, { id: openId === "new" ? null : openId, countedAt })])
       .then(([nextIngredients, nextProducts, day]) => {
         if (ignore) return;
+        // Coming back to a day opens its latest saved count, not a blank sheet.
+        if (openId === null && day.saved.length) {
+          ignore = true; // keep the loading state until that count arrives
+          setOpenId(day.saved[0].id);
+          return;
+        }
         setIngredients(nextIngredients);
         setProducts(nextProducts);
 
@@ -115,7 +155,8 @@ export default function Inventory() {
                 opening: String(saved.opening || ""),
                 deliveries: String(saved.deliveries || ""),
                 waste: String(saved.waste || ""),
-                closing: String(saved.closing || ""),
+                // In a saved count, closing 0 means it ran out; in a carried-over sheet it is just empty.
+                closing: day.closing ? String(saved.closing ?? 0) : String(saved.closing || ""),
               }
             : emptyDraft();
         }
@@ -134,7 +175,7 @@ export default function Inventory() {
           setSavedClosing({ counted_at: day.closing.counted_at, prepared_by: day.closing.prepared_by });
         } else {
           // An id from an old link that no longer exists falls back to a new count.
-          if (openId) setOpenId(null);
+          if (typeof openId === "number") setOpenId("new");
           setSavedClosing(null);
         }
         setCarriedFrom(day.carried_from);
@@ -191,18 +232,11 @@ export default function Inventory() {
   );
 
   const totalDrinks = sales.reduce((sum, sale) => sum + sale.quantity, 0);
-  const flagged = lines.filter(isFlagged);
-
-  const byUnit = (unit: Unit) => {
-    const relevant = lines.filter((line) => line.ingredient.unit === unit);
-    return {
-      theoretical: relevant.reduce((sum, line) => sum + line.theoretical, 0),
-      actual: relevant.reduce((sum, line) => sum + line.actual, 0),
-      variance: relevant.reduce((sum, line) => sum + line.variance, 0),
-    };
-  };
-  const coffee = byUnit("g");
-  const milk = byUnit("ml");
+  // Use and variance mean nothing until the closing count is in.
+  const isCounted = (line: LiveLine) => (drafts[line.ingredient.id]?.closing ?? "") !== "";
+  const statuses = lines.filter(isCounted).map(varianceStatus);
+  const shortCount = statuses.filter((status) => status === "over").length;
+  const overCount = statuses.filter((status) => status === "under").length;
 
   const setCount = (id: number, field: keyof CountDraft, value: string) => {
     setDrafts((current) => ({
@@ -229,14 +263,14 @@ export default function Inventory() {
       return;
     }
     if (!isTime(countedAt)) {
-      setError("Enter the time of the count.");
+      setSaveError("Enter the time of the count.");
       return;
     }
     setSaving(true);
-    setError("");
+    setSaveError("");
     try {
       const saved = await api.saveClosing({
-        id: openId,
+        id: openId === "new" ? null : openId,
         date,
         counted_at: countedAt,
         prepared_by: preparedBy.trim(),
@@ -248,7 +282,7 @@ export default function Inventory() {
       setReloadKey((n) => n + 1);
       setToast(`${formatTime(countedAt)} count saved for ${formatDate(date)}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save the count");
+      setSaveError(err instanceof Error ? err.message : "Could not save the count");
     } finally {
       setSaving(false);
     }
@@ -281,20 +315,24 @@ export default function Inventory() {
     (safeSalePage - 1) * DRINKS_PER_PAGE,
     safeSalePage * DRINKS_PER_PAGE,
   );
-  const productGroups = pagedProducts.reduce<Record<string, Product[]>>(
-    (acc, product) => {
-      (acc[product.category] ||= []).push(product);
-      return acc;
-    },
-    {},
+  const sheetQuery = debouncedSheetSearch.trim().toLowerCase();
+  const visibleLines = useMemo(
+    () => lines.filter((line) => matchesQuery(sheetQuery, [line.ingredient.name, line.ingredient.category])),
+    [lines, sheetQuery],
   );
+  useEffect(() => {
+    setSheetPage(1);
+  }, [sheetQuery]);
+  const sheetPageCount = Math.max(1, Math.ceil(visibleLines.length / ITEMS_PER_PAGE));
+  const safeSheetPage = Math.min(sheetPage, sheetPageCount);
+  const pagedLines = visibleLines.slice((safeSheetPage - 1) * ITEMS_PER_PAGE, safeSheetPage * ITEMS_PER_PAGE);
 
   return (
     <>
       <PageHeader
         eyebrow="Closing time"
         title="Daily count"
-        description="Enter what you opened with, what was delivered or wasted, and what is left. Compare it against the recipe and POS usage."
+        description="Enter the drinks sold and count the shelf. The count sheet shows what the recipes say you should have used, and whether stock is short or over."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -327,39 +365,6 @@ export default function Inventory() {
       />
       <div className="flex flex-col gap-5">
 
-      {daySaved.length > 0 && (
-        <section className="rounded-lg border border-line bg-surface p-5 sm:p-6" aria-label="Counts saved on this day">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-medium text-ink">Counts saved on {formatDate(date)}</h2>
-            {openId && (
-              <button
-                type="button"
-                className="min-h-11 rounded-lg border border-line-strong bg-surface px-4 py-2 font-medium text-ink hover:bg-surface-2"
-                onClick={startNewCount}
-              >
-                Start a new count
-              </button>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-3">
-            {daySaved.map((row) => (
-              <button
-                key={row.id}
-                type="button"
-                aria-pressed={openId === row.id}
-                className={`min-h-11 rounded-md border px-4 py-2 text-left transition-colors ${
-                  openId === row.id ? "border-primary bg-primary text-white" : "border-line text-ink hover:bg-surface-2"
-                }`}
-                onClick={() => setOpenId(row.id)}
-              >
-                <span className="font-medium">{formatTime(row.counted_at)}</span>
-                <span className={openId === row.id ? "text-white/80" : "text-muted"}> · {row.prepared_by || "Name not recorded"}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-
       {error && (
         <div className="bg-red-soft border border-red rounded-lg px-4 py-3 flex items-center gap-3">
           {error}
@@ -388,337 +393,199 @@ export default function Inventory() {
       {loading ? (
         <div className="bg-surface border border-line rounded-lg h-64 flex items-center justify-center" />
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <section className="flex flex-col gap-4 lg:col-span-8">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="flex items-start gap-3 rounded-md border border-line bg-surface p-4">
-                <span className="w-8 h-8 rounded bg-green-soft text-green flex items-center justify-center"><IconCoffee size={20} /></span>
-                <div>
-                  <p className="text-xs font-semibold text-ink-soft uppercase tracking-wider">Coffee usage</p>
-                  <p className="text-lg font-serif font-medium text-ink">
-                    {fmt(coffee.actual)} <span className="text-[10px] text-muted">g</span>
-                    <span className="text-[10px] text-muted ml-1">actual</span>
-                  </p>
-                  <p className="text-xs text-muted">
-                    Theory {fmt(coffee.theoretical)} g ·{" "}
-                    <span className={coffee.variance === 0 ? "" : coffee.variance > 0 ? "text-red" : "text-green"}>
-                      {fmtSigned(coffee.variance)} g
-                    </span>
-                  </p>
-                </div>
+        <>
+          <section className="rounded-lg border border-line bg-surface" aria-labelledby="drinks-sold-title">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
+              <div>
+                <h2 id="drinks-sold-title" className="text-lg font-medium text-ink">Drinks sold</h2>
+                <p className="mt-1 text-sm text-muted">Include comps, staff drinks and remakes.</p>
               </div>
-              <div className="flex items-start gap-3 rounded-md border border-line bg-surface p-4">
-                <span className="w-8 h-8 rounded bg-accent-dark/10 text-accent-dark flex items-center justify-center"><IconMilk size={20} /></span>
-                <div>
-                  <p className="text-xs font-semibold text-ink-soft uppercase tracking-wider">Milk usage</p>
-                  <p className="text-lg font-serif font-medium text-ink">
-                    {fmt(milk.actual)} <span className="text-[10px] text-muted">ml</span>
-                    <span className="text-[10px] text-muted ml-1">actual</span>
-                  </p>
-                  <p className="text-xs text-muted">
-                    Theory {fmt(milk.theoretical)} ml ·{" "}
-                    <span className={milk.variance === 0 ? "" : milk.variance > 0 ? "text-red" : "text-green"}>
-                      {fmtSigned(milk.variance)} ml
-                    </span>
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3 rounded-md border border-line bg-surface p-4">
-                <span className="w-8 h-8 rounded bg-line/50 text-ink-soft flex items-center justify-center"><IconCheck size={20} /></span>
-                <div>
-                  <p className="text-xs font-semibold text-ink-soft uppercase tracking-wider">Drinks logged</p>
-                  <p className="text-lg font-serif font-medium text-ink">
-                    {fmt(totalDrinks)} <span className="text-[10px] text-muted">cups</span>
-                  </p>
-                  <p className="text-xs text-muted">{products.length} beverages on the menu</p>
-                </div>
-              </div>
+              <span className="rounded-full bg-surface-2 px-3 py-1 text-sm font-medium text-ink">
+                {fmt(totalDrinks)} {totalDrinks === 1 ? "cup" : "cups"}
+              </span>
             </div>
 
-            <div className="bg-surface border border-line rounded-lg overflow-hidden">
-              <div className="flex flex-col gap-1 border-b border-line px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-5">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-ink-soft">Inventory</p>
-                  <h2 className="text-lg font-serif font-medium text-ink">Count sheet</h2>
-                </div>
-                <span className="text-xs text-muted">All weights in g · liquids in ml</span>
-              </div>
-
-              <div className="overflow-x-auto px-4 pb-4 pt-2 sm:px-5">
-                <table className="w-full min-w-[680px] border-collapse text-sm">
-                  <thead>
-                    <tr className="text-left border-b border-line">
-                      <th className="pb-2 font-medium text-ink-soft text-xs uppercase tracking-wider">Ingredient</th>
-                      <th className="pb-2 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Opening</th>
-                      <th className="pb-2 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Deliveries</th>
-                      <th className="pb-2 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Waste</th>
-                      <th className="pb-2 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Closing</th>
-                      <th className="pb-2 font-medium text-ink-soft text-xs uppercase tracking-wider text-right">Actual use</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {lines.map((line) => (
-                      <tr key={line.ingredient.id} className="border-b border-line/50">
-                        <td className="pb-3">
-                          <div className="flex items-center gap-2">
-                            <span
-                              className={`w-2 h-2 shrink-0 rounded-full ${line.ingredient.unit === "g" ? "bg-green" : "bg-accent-dark"}`}
-                            />
-                            <div>
-                              <strong className="text-ink">{line.ingredient.name}</strong>
-                              <span className="ml-0.5 text-xs text-muted">{unitLabel(line.ingredient.unit)}</span>
-                            </div>
-                          </div>
-                        </td>
-                        {(["opening", "deliveries", "waste", "closing"] as const).map((field) => (
-                          <td key={field} className="pb-3 text-right">
-                            <input
-                              className="w-full bg-transparent border-none outline-none text-ink text-right focus:ring-0"
-                              type="number"
-                              min="0"
-                              step="any"
-                              placeholder="0"
-                              value={drafts[line.ingredient.id]?.[field] ?? ""}
-                              onChange={(e) => setCount(line.ingredient.id, field, e.target.value)}
-                              aria-label={`${line.ingredient.name} ${field}`}
-                            />
-                          </td>
-                        ))}
-                        <td className="pb-3 text-right">
-                          <span className="font-medium text-ink">{fmt(line.actual)}</span>
-                          <span className="ml-0.5 text-xs text-muted">{unitLabel(line.ingredient.unit)}</span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              <p className="px-5 pt-3 pb-6 text-xs text-muted">
-                Actual usage = opening + deliveries − waste − closing. The ending count is
-                the one to take right before you sign off.
-              </p>
+            <div className="flex flex-wrap items-end gap-3 px-5 pt-4 sm:px-6">
+              <SearchField
+                value={saleSearch}
+                onChange={setSaleSearch}
+                placeholder="Search drinks…"
+                label="Search drinks sold"
+              />
+              <select
+                value={menuGroup}
+                onChange={(event) => setMenuGroup(event.target.value)}
+                aria-label="Menu group"
+                className="min-h-11 bg-surface border border-line rounded-lg px-3 py-2 text-ink focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
+              >
+                <option value="all">All menu groups</option>
+                {menuGroups.map((group) => (
+                  <option key={group} value={group}>
+                    {group}
+                  </option>
+                ))}
+              </select>
             </div>
 
-            <div className="bg-surface border border-line rounded-lg overflow-hidden">
-              <div className="flex flex-wrap items-start justify-between gap-2 border-b border-line px-4 py-4 sm:px-5">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-ink-soft">Till</p>
-                  <h2 className="text-lg font-serif font-medium text-ink">Drinks sold</h2>
-                </div>
-                <span className="inline-block px-2 py-0.5 rounded-full bg-line/50 text-xs text-ink-soft">
-                  {totalDrinks} cups
-                </span>
+            {visibleProducts.length === 0 ? (
+              <div className="px-5 py-8 text-center">
+                <p className="text-sm text-muted">
+                  {saleQuery ? `No drinks match “${debouncedSaleSearch.trim()}”.` : `No drinks are in ${menuGroup} yet.`}
+                </p>
+                <button
+                  type="button"
+                  className="mt-3 min-h-11 rounded-lg border border-line px-4 py-2 text-sm font-medium text-ink hover:bg-surface-2"
+                  onClick={() => {
+                    setSaleSearch("");
+                    setMenuGroup("all");
+                  }}
+                >
+                  Clear filters
+                </button>
               </div>
-              <p className="px-5 pt-3 pb-2 text-xs text-muted">
-                Log cups that did not go through the POS too — comps, staff drinks,
-                remakes.
-              </p>
-
-              <div className="flex flex-wrap items-center gap-3 px-5 mb-4">
-                <SearchField
-                  value={saleSearch}
-                  onChange={setSaleSearch}
-                  placeholder="Search drinks, groups or ingredients…"
-                  label="Search drinks sold"
-                />
-                <label className="flex flex-col gap-1">
-                  <span className="text-xs font-semibold text-ink-soft uppercase tracking-wider block">Menu group</span>
-                  <select
-                    value={menuGroup}
-                    onChange={(event) => setMenuGroup(event.target.value)}
-                    className="bg-surface border border-line rounded-lg px-3 py-2 text-ink focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
-                  >
-                    <option value="all">All menu groups</option>
-                    {menuGroups.map((group) => (
-                      <option key={group} value={group}>
-                        {group}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <span className="text-sm text-muted" aria-live="polite">
-                  {saleQuery
-                    ? `${visibleProducts.length} result${visibleProducts.length === 1 ? "" : "s"} for “${debouncedSaleSearch.trim()}”`
-                    : menuGroup === "all"
-                      ? `${products.length} beverages`
-                      : `${visibleProducts.length} of ${products.length} beverages`}
-                </span>
-              </div>
-
-              {visibleProducts.length === 0 ? (
-                <div className="px-5 py-8 text-center">
-                  <p className="text-xs text-muted">
-                    {saleQuery
-                      ? `No drinks match “${debouncedSaleSearch.trim()}”.`
-                      : `No beverages are in ${menuGroup} yet.`}
-                  </p>
-                  {(saleQuery || menuGroup !== "all") && (
-                    <button
-                      type="button"
-                      className="mt-2 px-3 py-1.5 text-xs font-medium bg-surface border border-line rounded-lg text-ink-soft hover:bg-surface-2 hover:text-ink transition-colors"
-                      onClick={() => {
-                        setSaleSearch("");
-                        setMenuGroup("all");
-                      }}
-                    >
-                      Clear filters
-                    </button>
-                  )}
-                </div>
-              ) : (
-                <>
-                  <div className="px-5 space-y-3">
-                    {Object.entries(productGroups).map(([category, items]) => (
-                      <div key={category}>
-                        <p className="text-xs font-semibold text-ink-soft uppercase tracking-wider mb-2">{category}</p>
-                        {items.map((product) => (
-                          <div className="flex items-center justify-between gap-3 p-2 rounded-lg hover:bg-surface-2 transition-colors" key={product.id}>
-                            <div className="flex flex-col gap-0.5">
-                              <strong className="text-ink">{product.name}</strong>
-                              <span className="text-xs text-muted">{product.size_label || "—"}</span>
-                            </div>
-                            <div className="flex gap-1 flex-wrap text-xs text-muted">
-                              {product.recipe.map((line) => (
-                                <span key={line.id}>
-                                  {fmt(line.qty, 1)} {unitLabel(line.unit)} {line.ingredient_name.split(" ")[0]}
-                                </span>
-                              ))}
-                            </div>
-                            <div className="flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => stepSale(product.id, -1)}
-                                aria-label={`Decrease ${product.name}`}
-                                className="px-2 py-0.5 text-xs font-medium bg-surface border border-line rounded-lg text-ink-soft hover:bg-surface-2 hover:text-ink transition-colors"
-                              >
-                                −
-                              </button>
-                              <input
-                                type="number"
-                                min="0"
-                                className="w-12 bg-transparent border-none outline-none text-ink text-right focus:ring-0"
-                                placeholder="0"
-                                value={salesDrafts[product.id] ?? ""}
-                                onChange={(e) => setSale(product.id, e.target.value)}
-                                aria-label={`${product.name} units sold`}
-                              />
-                              <button
-                                type="button"
-                                onClick={() => stepSale(product.id, 1)}
-                                aria-label={`Increase ${product.name}`}
-                                className="px-2 py-0.5 text-xs font-medium bg-surface border border-line rounded-lg text-ink-soft hover:bg-surface-2 hover:text-ink transition-colors"
-                              >
-                                +
-                              </button>
-                            </div>
-                          </div>
-                        ))}
+            ) : (
+              <>
+                <ul className="grid grid-cols-1 gap-x-6 px-5 pt-2 sm:px-6 md:grid-cols-2">
+                  {pagedProducts.map((product) => (
+                    <li key={product.id} className="flex items-center justify-between gap-3 border-b border-line/60 py-2">
+                      <div className="min-w-0">
+                        <p className="truncate font-medium text-ink">{product.name}</p>
+                        <p className="text-sm text-muted">{product.size_label || product.category}</p>
                       </div>
-                    ))}
-                  </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => stepSale(product.id, -1)}
+                          aria-label={`One less ${product.name}`}
+                          className="flex h-11 w-11 items-center justify-center rounded-lg border border-line text-lg text-ink hover:bg-surface-2"
+                        >
+                          −
+                        </button>
+                        <input
+                          type="number"
+                          min="0"
+                          inputMode="numeric"
+                          className="h-11 w-14 rounded-lg border border-line bg-surface text-center text-ink focus:outline-none focus:ring-2 focus:ring-accent"
+                          placeholder="0"
+                          value={salesDrafts[product.id] ?? ""}
+                          onChange={(e) => setSale(product.id, e.target.value)}
+                          aria-label={`${product.name} sold`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => stepSale(product.id, 1)}
+                          aria-label={`One more ${product.name}`}
+                          className="flex h-11 w-11 items-center justify-center rounded-lg border border-line text-lg text-ink hover:bg-surface-2"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                <div className="px-5 pb-2 sm:px-6">
                   <Pagination
                     page={safeSalePage}
                     pageCount={salePageCount}
                     total={visibleProducts.length}
                     pageSize={DRINKS_PER_PAGE}
                     onPageChange={setSalePage}
-                    label="beverages"
+                    label="drinks"
                   />
-                </>
-              )}
-            </div>
+                </div>
+              </>
+            )}
           </section>
 
-          <aside className="lg:col-span-4 flex flex-col gap-4">
-            <div className="bg-surface border border-line rounded-lg overflow-hidden">
-              <div className="flex flex-wrap items-start justify-between gap-2 border-b border-line px-4 py-4 sm:px-5">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-ink-soft">The reconciliation</p>
-                  <h2 className="text-lg font-serif font-medium text-ink">Variance</h2>
-                </div>
-                {flagged.length > 0 ? (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-soft text-red text-xs font-medium">
-                    <span className="w-1.5 h-1.5 rounded-full bg-current" />
-                    {flagged.length} flagged
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-green-soft text-green text-xs font-medium">
-                    <span className="w-1.5 h-1.5 rounded-full bg-current" />
-                    In balance
-                  </span>
-                )}
+          <section className="rounded-lg border border-line bg-surface" aria-labelledby="count-sheet-title">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
+              <div>
+                <h2 id="count-sheet-title" className="text-lg font-medium text-ink">Count sheet</h2>
+                <p className="mt-1 text-sm text-muted">Grams for solids, ml for liquids.</p>
               </div>
+              <BalanceBadge short={shortCount} over={overCount} counted={statuses.length} />
+            </div>
 
-              <div className="space-y-3 p-4 sm:p-5">
-                {lines.map((line) => {
-                  const status = varianceStatus(line);
-                  const width = line.theoretical
-                    ? Math.min(100, (Math.abs(line.actual - line.theoretical) / Math.max(line.theoretical, 1)) * 100)
-                    : 0;
-                  return (
-                    <div className="rounded-md bg-surface-2 p-4" key={line.ingredient.id}>
-                      <div className="flex items-center justify-between">
-                        <strong className="text-ink">{line.ingredient.name}</strong>
-                        <VariancePill
-                          variance={line.variance}
-                          theoretical={line.theoretical}
-                          unit={line.ingredient.unit}
-                          showValue={false}
-                        />
-                      </div>
-                      <div className="mt-2 space-y-2">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs text-ink-soft w-16">Theory</span>
-                          <span className="flex-1 h-1.5 bg-line/50 rounded-full overflow-hidden">
-                            <span
-                              className="h-full bg-ink"
-                              style={{ width: `${line.theoretical ? 100 : 0}%` }}
-                            />
-                          </span>
-                          <span className="text-xs font-medium text-ink w-12 text-right">
-                            {fmt(line.theoretical)} <span className="text-xs text-muted ml-0.5">{unitLabel(line.ingredient.unit)}</span>
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs text-ink-soft w-16">Actual</span>
-                          <span className="flex-1 h-1.5 bg-line/50 rounded-full overflow-hidden">
-                            <span
-                              className={`h-full ${status === "on-target" ? "bg-green" : "bg-accent-dark"}`}
-                              style={{
-                                width: `${Math.min(100, Math.max(6, line.theoretical ? (line.actual / line.theoretical) * 100 : line.actual ? 100 : 0))}%`,
-                              }}
-                            />
-                          </span>
-                          <span className="text-xs font-medium text-ink w-12 text-right">
-                            {fmt(line.actual)} <span className="text-xs text-muted ml-0.5">{unitLabel(line.ingredient.unit)}</span>
-                          </span>
-                        </div>
-                      </div>
-                      {status !== "on-target" && (
-                        <p className={`mt-2 text-xs ${status === "over" ? "text-red" : "text-green"}`}>
-                          {status === "over"
-                            ? `${fmt(Math.abs(line.variance))} ${unitLabel(line.ingredient.unit)} more left the shelf than the recipes explain${width > 20 ? " — check comps or over-pouring" : ""}.`
-                            : `${fmt(Math.abs(line.variance))} ${unitLabel(line.ingredient.unit)} less was used than expected — check the closing count or a missed sale.`}
-                        </p>
-                      )}
+            <div className="px-5 pt-4 sm:px-6">
+              <SearchField
+                value={sheetSearch}
+                onChange={setSheetSearch}
+                placeholder="Search ingredients…"
+                label="Search count sheet"
+              />
+            </div>
+
+            {visibleLines.length === 0 ? (
+              <p className="px-5 py-8 text-center text-sm text-muted">No ingredients match “{debouncedSheetSearch.trim()}”.</p>
+            ) : (
+              <>
+                <div className="mt-3 overflow-x-auto">
+                  <div className="min-w-[58rem]">
+                    <div className={`${SHEET_COLUMNS} border-b border-line px-5 py-3 whitespace-nowrap text-sm font-medium text-ink-soft sm:px-6`}>
+                      {/* Name stays in view while the sheet scrolls sideways on small screens. */}
+                      <span className="sticky left-0 z-10 -ml-5 bg-surface pl-5 sm:-ml-6 sm:pl-6">Ingredient</span>
+                      {COUNT_FIELDS.map((field) => (
+                        <span key={field.key} className="text-right">{field.label}</span>
+                      ))}
+                      <span className="text-right">Actual use</span>
+                      <span className="text-right">Theoretical use</span>
+                      <span className="text-right">Variance</span>
                     </div>
-                  );
-                })}
-              </div>
+                    <ul>
+                      {pagedLines.map((line) => {
+                        const unit = unitLabel(line.ingredient.unit);
+                        const counted = isCounted(line);
+                        return (
+                          <li key={line.ingredient.id} className={`${SHEET_COLUMNS} border-b border-line/60 px-5 py-2 sm:px-6`}>
+                            <p className="sticky left-0 z-10 -my-2 -ml-5 min-w-0 self-stretch bg-surface py-2 pl-5 font-medium text-ink flex items-center sm:-ml-6 sm:pl-6">
+                              <span>
+                                {line.ingredient.name} <span className="text-sm font-normal text-muted">{unit}</span>
+                              </span>
+                            </p>
+                            {COUNT_FIELDS.map((field) => (
+                              <input
+                                key={field.key}
+                                className="h-11 w-full min-w-0 rounded-lg border border-line bg-surface px-2 text-right text-ink focus:outline-none focus:ring-2 focus:ring-accent"
+                                type="number"
+                                min="0"
+                                step="any"
+                                inputMode="decimal"
+                                placeholder="0"
+                                value={drafts[line.ingredient.id]?.[field.key] ?? ""}
+                                onChange={(e) => setCount(line.ingredient.id, field.key, e.target.value)}
+                                aria-label={`${line.ingredient.name} ${field.label.toLowerCase()}`}
+                              />
+                            ))}
+                            <span className="text-right font-medium text-ink">{counted ? `${fmt(line.actual)} ${unit}` : "—"}</span>
+                            <span className="text-right font-medium text-ink">{fmt(line.theoretical)} {unit}</span>
+                            <span className="text-right">
+                              <VarianceValue line={line} unit={unit} counted={counted} />
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                </div>
+                <div className="px-5 sm:px-6">
+                  <Pagination
+                    page={safeSheetPage}
+                    pageCount={sheetPageCount}
+                    total={visibleLines.length}
+                    pageSize={ITEMS_PER_PAGE}
+                    onPageChange={setSheetPage}
+                    label="ingredients"
+                  />
+                </div>
+              </>
+            )}
 
-            </div>
-
-            <div className="bg-surface border border-line rounded-lg p-4">
-              <p className="text-xs font-semibold text-ink-soft uppercase tracking-wider">Why variance matters</p>
-              <p className="mt-1 text-sm text-muted">
-                A gap that keeps showing up on milk but not on coffee usually means
-                over-pouring or free drinks. An even gap across both usually means an
-                unrecorded sale.
-              </p>
-            </div>
-          </aside>
-        </div>
+            <p className="px-5 py-4 text-sm text-muted sm:px-6">
+              Actual use = opening + delivered − waste − closing. Theoretical use = drinks sold × recipe.
+              Variance = theoretical − actual use: a minus (red) means stock is short, a plus (green) means stock is over.
+            </p>
+          </section>
+        </>
       )}
 
       {!loading && (
@@ -787,6 +654,29 @@ export default function Inventory() {
             </button>
             <p className="text-sm text-muted">Saves a permanent snapshot of this count's variance.</p>
           </div>
+          {saveError && (
+            <p role="alert" className="mt-4 rounded-lg border border-red bg-red-soft px-4 py-3 text-ink">
+              {saveError}
+            </p>
+          )}
+        </section>
+      )}
+
+      {!loading && daySaved.length > 0 && (
+        <section className="rounded-lg border border-line bg-surface p-5 sm:p-6" aria-labelledby="saved-counts-title">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 id="saved-counts-title" className="text-lg font-medium text-ink">Counts saved on {formatDate(date)}</h2>
+            {openId !== "new" && (
+              <button
+                type="button"
+                className="min-h-11 rounded-lg border border-line-strong bg-surface px-4 py-2 font-medium text-ink hover:bg-surface-2"
+                onClick={startNewCount}
+              >
+                Start a new count
+              </button>
+            )}
+          </div>
+          <CountsList rows={daySaved} activeId={typeof openId === "number" ? openId : null} onSelect={(row) => setOpenId(row.id)} />
         </section>
       )}
 

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "re
 import { Link } from "react-router-dom";
 import PageHeader from "../components/PageHeader";
 import Modal from "../components/Modal";
+import Collapse from "../components/Collapse";
 import Pagination from "../components/Pagination";
 import SearchField from "../components/SearchField";
 import { useDebouncedValue } from "../hooks";
@@ -14,7 +15,18 @@ import {
   unitLabel,
   type RecipeCost,
 } from "../lib";
-import { IconChevronDown, IconClose, IconEdit, IconPlus, IconTrash } from "../components/Icons";
+import { IconChevronDown, IconEdit, IconPlus, IconTrash } from "../components/Icons";
+import {
+  ClearSort,
+  SortHeader,
+  SortSelect,
+  compareText,
+  groupTone,
+  nextSort,
+  sortRows,
+  type GroupTone,
+  type SortState,
+} from "../components/SortableTable";
 
 interface IngredientDraftLine {
   ingredient_id: number | "";
@@ -31,7 +43,7 @@ const pct = (value: number) => fmt(value, value % 1 ? 1 : 0);
 const PRODUCTS_PER_PAGE = 12;
 
 type SortKey = "name" | "size" | "price" | "foodCost";
-type Sort = { key: SortKey; dir: "asc" | "desc" } | null;
+type Sort = SortState<SortKey>;
 
 const SORT_OPTIONS: { value: string; label: string }[] = [
   { value: "", label: "Menu group" },
@@ -44,10 +56,6 @@ const SORT_OPTIONS: { value: string; label: string }[] = [
   { value: "foodCost:asc", label: "Food cost, low to high" },
   { value: "foodCost:desc", label: "Food cost, high to low" },
 ];
-
-// "8 oz" before "12 oz": compare the numbers inside labels as numbers.
-const compareText = (a: string, b: string) =>
-  a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
 
 const matchesQuery = (query: string, values: (string | number | null | undefined)[]) =>
   !query || values.some((value) => String(value ?? "").toLowerCase().includes(query));
@@ -128,34 +136,21 @@ export default function Recipes() {
   const sortedProducts = useMemo(() => {
     const groupIndex = (product: Product) => menuGroups.indexOf(product.category);
     if (!sort) return [...filteredProducts].sort((a, b) => groupIndex(a) - groupIndex(b));
-    const value = (product: Product): string | number | null => {
-      if (sort.key === "name") return product.name;
-      if (sort.key === "size") return product.size_label || null;
-      if (sort.key === "price") return product.selling_price;
+    const value = (product: Product, key: SortKey): string | number | null => {
+      if (key === "name") return product.name;
+      if (key === "size") return product.size_label || null;
+      if (key === "price") return product.selling_price;
       return recipeCost(product, ingredients, packaging).actualFoodCostPct;
     };
-    const keyed = filteredProducts.map((product) => ({ product, value: value(product) }));
-    keyed.sort((a, b) => {
-      // Drinks without a value (no price, no size) always go last.
-      if (a.value === null || b.value === null) {
-        if (a.value === b.value) return 0;
-        return a.value === null ? 1 : -1;
-      }
-      const order =
-        typeof a.value === "number" && typeof b.value === "number"
-          ? a.value - b.value
-          : compareText(String(a.value), String(b.value));
-      return (
-        (sort.dir === "asc" ? order : -order) ||
-        compareText(a.product.name, b.product.name) ||
-        compareText(a.product.size_label, b.product.size_label)
-      );
-    });
-    return keyed.map((row) => row.product);
+    return sortRows(
+      filteredProducts,
+      sort,
+      value,
+      (a, b) => compareText(a.name, b.name) || compareText(a.size_label, b.size_label),
+    );
   }, [filteredProducts, sort, menuGroups, ingredients, packaging]);
 
-  const toggleSort = (key: SortKey) =>
-    setSort((current) => ({ key, dir: current?.key === key && current.dir === "asc" ? "desc" : "asc" }));
+  const toggleSort = (key: SortKey) => setSort((current) => nextSort(current, key));
 
   useEffect(() => {
     setPage(1);
@@ -232,24 +227,7 @@ export default function Recipes() {
               ))}
             </select>
           </label>
-          {/* The table headers sort on wider screens; phones get this menu instead. */}
-          <label className="flex items-center gap-2 text-sm font-medium text-ink-soft md:hidden">
-            <span>Sort by</span>
-            <select
-              value={sort ? `${sort.key}:${sort.dir}` : ""}
-              onChange={(event) => {
-                const [key, dir] = event.target.value.split(":");
-                setSort(key ? { key: key as SortKey, dir: dir as "asc" | "desc" } : null);
-              }}
-              className="bg-surface border border-line rounded-lg px-2 py-1.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1"
-            >
-              {SORT_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <SortSelect sort={sort} options={SORT_OPTIONS} onChange={setSort} />
         </div>
         <p className="min-w-0 text-sm leading-relaxed text-muted sm:col-span-2 lg:flex-1">
           {summary}
@@ -301,19 +279,7 @@ export default function Recipes() {
                 <span>Menu group</span>
                 <SortHeader label="Selling price" sortKey="price" sort={sort} onSort={toggleSort} alignRight />
                 <SortHeader label="Food cost" sortKey="foodCost" sort={sort} onSort={toggleSort} alignRight />
-                {sort ? (
-                  <button
-                    type="button"
-                    className="flex h-9 w-full items-center justify-center rounded-md text-ink-soft hover:bg-surface hover:text-ink"
-                    aria-label="Clear sorting and group by menu group"
-                    title="Clear sorting"
-                    onClick={() => setSort(null)}
-                  >
-                    <IconClose size={14} />
-                  </button>
-                ) : (
-                  <span />
-                )}
+                <ClearSort active={Boolean(sort)} label="Clear sorting and group by menu group" onClear={() => setSort(null)} />
               </div>
               <ul className="m-0 list-none divide-y divide-line p-0">
                 {pagedProducts.map((product) => (
@@ -393,54 +359,6 @@ export default function Recipes() {
 
 /* ---------------------------------------------------------------- recipe card */
 
-// Matte tones for menu groups; class names are literal so Tailwind keeps them.
-const groupTones = [
-  { bar: "bg-accent", chip: "bg-accent-soft text-accent-dark" },
-  { bar: "bg-sand", chip: "bg-sand-soft text-sand" },
-  { bar: "bg-teal", chip: "bg-teal-soft text-teal" },
-  { bar: "bg-plum", chip: "bg-plum-soft text-plum" },
-  { bar: "bg-ochre", chip: "bg-ochre-soft text-ochre" },
-  { bar: "bg-green", chip: "bg-green-soft text-green" },
-];
-
-/** Colored by position among all menu groups (sorted), so filtering never changes a group's color. */
-function groupTone(category: string, allGroups: string[]) {
-  return groupTones[Math.max(0, allGroups.indexOf(category)) % groupTones.length];
-}
-
-type GroupTone = (typeof groupTones)[number];
-
-function SortHeader({
-  label,
-  sortKey,
-  sort,
-  onSort,
-  alignRight,
-}: {
-  label: string;
-  sortKey: SortKey;
-  sort: Sort;
-  onSort: (key: SortKey) => void;
-  alignRight?: boolean;
-}) {
-  const active = sort?.key === sortKey ? sort.dir : null;
-  return (
-    <button
-      type="button"
-      className={`-mx-2 flex min-h-9 items-center gap-1 rounded-md px-2 hover:bg-surface hover:text-ink ${alignRight ? "justify-end" : ""} ${active ? "text-ink" : ""}`}
-      aria-label={`Sort by ${label.toLowerCase()}${active === "asc" ? ", now ascending" : active === "desc" ? ", now descending" : ""}`}
-      onClick={() => onSort(sortKey)}
-    >
-      {label}
-      <IconChevronDown
-        size={14}
-        aria-hidden="true"
-        className={`transition-transform ${active ? "" : "opacity-30"} ${active === "asc" ? "rotate-180" : ""}`}
-      />
-    </button>
-  );
-}
-
 // Shared by the header row and every recipe row so the columns line up.
 const ROW_COLUMNS = "md:grid-cols-[minmax(0,1fr)_6rem_9rem_8rem_6rem_1.25rem]";
 
@@ -505,13 +423,7 @@ function RecipeRow({
         />
       </button>
 
-      {/* Animates height with grid rows 0fr -> 1fr; inert keeps closed rows out of the tab order. */}
-      <div
-        id={bodyId}
-        className={`grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
-        inert={!open}
-      >
-        <div className="min-h-0 overflow-hidden">
+      <Collapse id={bodyId} open={open}>
           <div className="border-t border-line px-4 py-5 sm:px-5">
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               <section>
@@ -572,8 +484,7 @@ function RecipeRow({
               </button>
             </div>
           </div>
-        </div>
-      </div>
+      </Collapse>
     </li>
   );
 }

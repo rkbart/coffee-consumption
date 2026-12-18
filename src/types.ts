@@ -113,13 +113,21 @@ export interface ClosingSummary {
   created_at: string;
   ingredient_count: number;
   flagged_count: number;
+  short_count: number;
+  over_count: number;
 }
 
-export interface DaySavedCount {
+/** One row of a saved-counts list: red (short) and green (over) item counts. */
+export interface CountListRow {
   id: number;
+  date: string;
   counted_at: string;
   prepared_by: string;
+  short_count: number;
+  over_count: number;
 }
+
+export type DaySavedCount = CountListRow;
 
 export interface CountEntry {
   ingredient_id: number;
@@ -203,6 +211,8 @@ export interface ReportClosing {
   prepared_by: string;
   notes: string;
   flagged_count: number;
+  short_count: number;
+  over_count: number;
 }
 
 export interface ReportNote {

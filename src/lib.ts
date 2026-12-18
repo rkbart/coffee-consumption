@@ -289,23 +289,25 @@ export function liveLines(
   });
 }
 
-export function tolerance(line: { theoretical: number; variance: number }) {
-  return Math.max(2, Math.abs(line.theoretical) * 0.02);
+/** No tolerance: any gap between actual and theoretical use is flagged. */
+export function isFlagged(line: { variance: number }) {
+  return line.variance !== 0;
 }
 
-export function isFlagged(line: {
-  theoretical?: number;
-  theoretical_usage?: number;
-  variance: number;
-}) {
-  const theory = line.theoretical ?? line.theoretical_usage ?? 0;
-  return Math.abs(line.variance) > tolerance({ theoretical: theory, variance: line.variance });
-}
-
-export function varianceStatus(line: { theoretical: number; variance: number }) {
-  if (Math.abs(line.variance) <= tolerance(line)) return "on-target" as const;
+/** "over" = used more than the recipes explain (stock short); "under" = stock left over. */
+export function varianceStatus(line: { variance: number }) {
+  if (line.variance === 0) return "on-target" as const;
   return line.variance > 0 ? "over" as const : "under" as const;
 }
+
+/** How many lines of a count are short (red) and over (green). */
+export const shortOverCounts = (lines: { variance: number }[]) => ({
+  short_count: lines.filter((line) => line.variance > 0).length,
+  over_count: lines.filter((line) => line.variance < 0).length,
+});
+
+/** Variance as stock on the shelf sees it: shortage negative, overage positive. */
+export const fmtStockVariance = (variance: number) => fmtSigned(-variance);
 
 /* ----------------------------------------------------------- recipe costing */
 

@@ -1,9 +1,9 @@
-import { fmtSigned, unitLabel, varianceStatus } from "../lib";
+import { fmtStockVariance, unitLabel, varianceStatus } from "../lib";
 import type { Unit } from "../types";
 
 const labels = {
-  over: "Over use",
-  under: "Under use",
+  over: "Short",
+  under: "Over",
   "on-target": "On target",
 };
 
@@ -15,22 +15,20 @@ const pillStyles: Record<string, string> = {
 
 export default function VariancePill({
   variance,
-  theoretical,
   unit,
   showValue = true,
 }: {
   variance: number;
-  theoretical: number;
   unit: Unit;
   showValue?: boolean;
 }) {
-  const status = varianceStatus({ theoretical, variance });
+  const status = varianceStatus({ variance });
   return (
     <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-semibold ${pillStyles[status]}`}>
       <span className="w-1.5 h-1.5 rounded-full bg-current opacity-80" />
       {showValue ? (
         <>
-          {fmtSigned(variance)} {unitLabel(unit)}
+          {fmtStockVariance(variance)} {unitLabel(unit)}
         </>
       ) : (
         labels[status]

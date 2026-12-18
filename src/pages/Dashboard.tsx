@@ -158,7 +158,7 @@ export default function Dashboard() {
                         Used {fmt(line.actual_usage)} {unitLabel(line.unit)}, expected {fmt(line.theoretical_usage)} {unitLabel(line.unit)}
                       </p>
                     </div>
-                    <VariancePill variance={line.variance} theoretical={line.theoretical_usage} unit={line.unit} />
+                    <VariancePill variance={line.variance} unit={line.unit} />
                   </li>
                 ))}
               </ul>
