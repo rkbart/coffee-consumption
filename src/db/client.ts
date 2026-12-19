@@ -6,19 +6,20 @@ import { runMigrationsWithTimeout } from './migrate';
 
 /**
  * One SQLite database per origin (one browser, one profile — no users, no
- * auth). Prefers OPFS via a Web Worker; falls back to session storage
- * (IndexedDB-backed, no worker) when OPFS worker initialization hangs.
+ * auth). Prefers OPFS via a Web Worker; falls back to localStorage when the
+ * browser has no OPFS (e.g. Ladybird, where sqlocal would otherwise silently use
+ * memory and lose everything on reload) or when OPFS initialization hangs.
  *
  * `db` is the Drizzle instance used by repositories.
  * `sqlocalClient` is the raw client, exposed for file-level ops (reset).
- * `dbMode` is 'opfs' | 'session' | null depending on which storage is active.
+ * `dbMode` is 'opfs' | 'local' | null depending on which storage is active.
  * `dbError` is set if both storage modes failed.
  * `migrationsReady` resolves once the schema exists — await it before
  * rendering the app (see main.tsx).
  */
 
 let client: SQLocalDrizzle | null = null;
-let dbMode: 'opfs' | 'session' | null = 'opfs';
+let dbMode: 'opfs' | 'local' | null = 'opfs';
 let dbError: string | null = null;
 let initDone = false;
 let readyResolve: (() => void) | null = null;
@@ -29,6 +30,7 @@ const readyPromise = new Promise<void>((resolve) => {
 async function initialize(): Promise<void> {
   // Try OPFS first (cross-origin isolation confirmed true on Vercel).
   try {
+    if (typeof navigator.storage?.getDirectory !== 'function') throw new Error('OPFS is not supported');
     const c = new SQLocalDrizzle('brew-variance.sqlite3');
     await runMigrationsWithTimeout(c);
     client = c;
@@ -38,12 +40,12 @@ async function initialize(): Promise<void> {
     console.warn('OPFS initialization failed:', msg);
     await client?.destroy();
 
-    // Fall back to session storage (IndexedDB-backed, no worker needed).
+    // Fall back to localStorage: survives reloads and closed tabs (about 5 MB).
     try {
-      const c = new SQLocalDrizzle(':sessionStorage:');
+      const c = new SQLocalDrizzle(':localStorage:');
       await runMigrationsWithTimeout(c);
       client = c;
-      dbMode = 'session';
+      dbMode = 'local';
     } catch (err2) {
       dbError = err2 instanceof Error ? err2.message : String(err2);
       console.error('Session storage fallback also failed:', dbError);

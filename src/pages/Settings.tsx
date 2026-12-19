@@ -138,10 +138,8 @@ export default function Settings() {
       setCurrencySymbol(settings.currency);
       window.location.assign("/");
     } catch (err) {
+      // Keep the dialog open so the message shows where the person is looking.
       setError(err instanceof Error ? err.message : "Could not update the database");
-      setConfirmAction(null);
-      setPendingImport(null);
-      setResetPhrase("");
       setBusyAction(null);
     }
   };
@@ -357,6 +355,12 @@ export default function Settings() {
               />
             </label>
           </>
+        )}
+
+        {error && (
+          <p role="alert" className="mb-4 rounded-lg border border-red bg-red-soft p-3 text-sm text-ink">
+            {error}
+          </p>
         )}
 
         <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-3">
